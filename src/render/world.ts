@@ -1,8 +1,11 @@
+import type { CameraObstacles } from './cameraObstacles'
 import * as T from 'three'
 import {
   W,
   helix,
   offPath,
+  landing,
+  offset,
   colors,
   floors,
   shafts,
@@ -44,9 +47,11 @@ function rails(g: T.Group, path: Pose[], width: number, inside = false) {
     for (let i = 1; i < path.length; i++) {
       const p = path[i - 1],
         q = path[i],
-        t = (p.a + q.a) / 2
-      const x = (p.x + q.x) / 2 + s * (width / 2 + 0.09) * Math.cos(t),
-        z = (p.z + q.z) / 2 - s * (width / 2 + 0.09) * Math.sin(t),
+        u = offset(p, 0, s * (width / 2 + 0.09)),
+        v = offset(q, 0, s * (width / 2 + 0.09)),
+        t = Math.atan2(v.x - u.x, v.z - u.z)
+      const x = (u.x + v.x) / 2,
+        z = (u.z + v.z) / 2,
         y = (p.y + q.y) / 2
       if (
         inside &&
@@ -56,9 +61,21 @@ function rails(g: T.Group, path: Pose[], width: number, inside = false) {
         const c = shafts[p.x > 32 ? 0 : 1]
         if ((z - c.z) * c.sign < -W.r) continue
       }
-      const d = Math.hypot(p.x - q.x, p.z - q.z) + 0.05
-      box(g, cement, x, y + 0.32, z, 0.18, 1.3, d).rotation.y = t
-      box(g, inside ? lamp : steel, x, y + 1, z, 0.2, 0.08, d).rotation.y = t
+      const length = Math.hypot(u.x - v.x, u.z - v.z, u.y - v.y)
+      const pitch = Math.asin((u.y - v.y) / length),
+        d = length + 0.014
+      box(g, cement, x, y + 0.32, z, 0.18, 1.3, d).rotation.set(
+        pitch,
+        t,
+        0,
+        'YXZ',
+      )
+      box(g, inside ? lamp : steel, x, y + 1, z, 0.2, 0.08, d).rotation.set(
+        pitch,
+        t,
+        0,
+        'YXZ',
+      )
       if (i % 4 === 0)
         box(
           g,
@@ -69,16 +86,26 @@ function rails(g: T.Group, path: Pose[], width: number, inside = false) {
           0.04,
           0.16,
           d,
-        ).rotation.y = t
+        ).rotation.set(pitch, t, 0, 'YXZ')
       if (inside && i % 24 === 0 && s === 1)
         box(g, lamp, p.x, p.y + 2.9, p.z, 1.6, 0.05, 0.16).rotation.y = p.a
     }
   }
 }
-export function outside(g: T.Group) {
+export function outside(g: T.Group, obstacles: CameraObstacles) {
   const foliage = landscape(g)
   slab(g, road, 134, -0.22, 60, 180, 275)
-  slab(g, road, 28, -0.018, 219, 30, 18)
+  const apron = W.apron
+  slab(
+    g,
+    road,
+    apron.x + apron.width / 2,
+    0,
+    (landing.z + apron.end) / 2,
+    apron.width,
+    apron.end - landing.z,
+  )
+  slab(g, road, 40, -0.28, 285, 530, 240)
   const H = W.deck,
     mid = (W.split + W.start) / 2,
     len = W.split - W.start
@@ -134,7 +161,7 @@ export function outside(g: T.Group) {
     )
   }
   rails(g, offPath, W.offWidth)
-  slab(g, road, 28, -0.014, 187, 54, 46)
+  slab(g, road, W.entry, 0, (landing.z + 164) / 2, 54, landing.z - 164)
   slab(g, road, 28, -0.014, 161, 13, 6)
   slab(g, road, 22, -0.014, 161, 9, 6)
   slab(g, road, 57, -0.006, W.intersection, 140, W.cross)
@@ -145,7 +172,7 @@ export function outside(g: T.Group) {
     if (Math.abs(x - W.entry) > 8)
       flat(g, yellow, x, 0.002, W.intersection, 2, 0.12)
   for (const s of [-1, 1]) {
-    flat(g, white, W.entry, 0.004, W.intersection + s * W.stop, 7, 0.26)
+    flat(g, white, W.entry, 0.004, W.intersection + s * W.stop, 9, 0.26)
     flat(g, white, W.entry + s * W.stop, 0.004, W.intersection, 0.26, W.cross)
     for (let i = -3; i <= 3; i++) {
       flat(g, white, W.entry + i, 0.004, W.intersection + s * 6, 0.48, 3)
@@ -206,6 +233,7 @@ export function outside(g: T.Group) {
     'B1   B2   B3   B4   /   直达 B4 电梯',
   )
   for (const x of [19, 23]) box(g, steel, x, 1.35, 162.9, 0.09, 2.7, 0.1)
+  obstacles.collect(g)
   batch(g)
   return foliage
 }
@@ -264,7 +292,7 @@ function lampMap() {
   c.fillRect(24, 57, 80, 14)
   return new T.CanvasTexture(el)
 }
-export function garage(g: T.Group, n: number) {
+export function garage(g: T.Group, n: number, obstacles: CameraObstacles) {
   const b = W.garage,
     y = floors[n],
     m = std(colors[n], 0.42),
@@ -392,7 +420,7 @@ export function garage(g: T.Group, n: number) {
         'YXZ',
       )
   }
-  for (const x of [64, 64 + W.aisle]) {
+  for (const x of [W.aisleLeft, W.aisleLeft + W.aisle]) {
     flat(g, white, x, y + 0.008, 136, 0.1, 28)
     for (let j = 0; j < 14; j++)
       flat(g, black, x - 0.26, y + 0.009, 123 + j * 2, 0.13, 1.93)
@@ -479,6 +507,7 @@ export function garage(g: T.Group, n: number) {
         bg,
       )
   }
+  obstacles.collect(g)
   batch(g)
 }
 export function mechanisms(scene: T.Scene, game: Game) {

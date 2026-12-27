@@ -17,8 +17,12 @@ export class Engine {
       if (this.ctx.state === 'suspended') void this.ctx.resume()
       return
     }
-    if (!window.AudioContext) return
-    const c = (this.ctx = new AudioContext())
+    const Context =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext
+    if (!Context) return
+    const c = (this.ctx = new Context())
     this.master = c.createGain()
     this.master.connect(c.destination)
     this.echo = c.createGain()

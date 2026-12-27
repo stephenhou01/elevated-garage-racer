@@ -217,6 +217,10 @@ export function batch(g: T.Group) {
     g.add(inst)
   })
 }
+// Signs face incoming traffic. Keep east on the right in the north-facing view.
+const signPlane = new T.PlaneGeometry()
+const signUV = signPlane.getAttribute('uv')
+for (let i = 0; i < signUV.count; i++) signUV.setX(i, 1 - signUV.getX(i))
 const labels = new Map<string, T.Material>()
 export function sign(
   g: T.Object3D,
@@ -235,8 +239,6 @@ export function sign(
     const W = 768,
       H = Math.ceil((W * h) / w)
     const map = canvas(W, H, (c) => {
-      c.translate(W, 0)
-      c.scale(-1, 1)
       c.fillStyle = bg
       c.fillRect(0, 0, W, H)
       c.strokeStyle = 'white'
@@ -254,7 +256,7 @@ export function sign(
     })
     labels.set(key, new T.MeshBasicMaterial({ map, toneMapped: false }))
   }
-  const o = mesh(g, plane, labels.get(key)!, x, y, z)
+  const o = mesh(g, signPlane, labels.get(key)!, x, y, z)
   o.scale.set(w, h, 1)
   o.rotation.y = a + Math.PI
   return o
@@ -308,7 +310,7 @@ epoxy.onBeforeCompile = (shader) => {
       `
  vec3 ray = floorPoint-cameraPosition;
  vec2 lampXZ = floorPoint.xz+ray.xz*(2.97/max(0.2,-ray.y));
- vec2 delta = abs(mod(lampXZ-vec2(1.,106.)+vec2(5.,2.1),vec2(10.,4.2))-vec2(5.,2.1));
+ vec2 delta = abs(mod(lampXZ*vec2(1.,-1.)-vec2(1.,106.)+vec2(5.,2.1),vec2(10.,4.2))-vec2(5.,2.1));
  float fade = step(ray.y,0.)*smoothstep(0.,12.,length(ray))*exp(-length(ray)*0.05);
  float tube = exp(-pow(delta.x/1.16,4.)-pow(delta.y/.26,2.));
  float pool = exp(-dot(delta,delta)*.46);

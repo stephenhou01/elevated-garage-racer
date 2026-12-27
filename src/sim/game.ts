@@ -173,6 +173,9 @@ export class Game {
       )
       if (err) this.notify(err)
       else {
+        this.timer = 0
+        this.message = ''
+        this.stuck = 0
         c.v = 0
         a.p.y = surface(a.p, true)
       }
@@ -195,7 +198,7 @@ export class Game {
     if (this.lift.riding) return
     const n = floor(this.p.y)
     const q = n
-      ? { x: 62, z: 130, y: floors[n], a: 0 }
+      ? { x: W.aisleLeft + W.aisle / 4, z: 133, y: floors[n], a: 0 }
       : this.p.y > 0
         ? { ...spawn }
         : { x: W.entry, y: 0, z: 174, a: Math.PI }
@@ -205,6 +208,38 @@ export class Game {
       this.car.p = q
     }
     this.stuck = 0
+  }
+  private countBlocked(dt: number) {
+    this.stuck += dt
+    if (this.stuck >= 2 - 1e-9) {
+      this.reset()
+      this.notify('已返回安全点')
+    }
+  }
+  private waiting(p: Pose) {
+    const sin = Math.sin(p.a),
+      cos = Math.cos(p.a)
+    const ahead = (x: number, z: number, width: number, range: number) => {
+      const dx = x - p.x,
+        dz = z - p.z,
+        f = dx * sin + dz * cos
+      return f > 0 && f <= range && Math.abs(dx * cos - dz * sin) < width
+    }
+    if (
+      this.traffic.cars.some(
+        (c) => Math.abs(c.p.y - p.y) < 1.7 && ahead(c.p.x, c.p.z, 3.5, 8),
+      )
+    )
+      return true
+    if (this.gates.some((g) => !g.foot && g.state === 'OPENING' && g.senses(p)))
+      return true
+    const ns = Math.abs(cos) > Math.abs(sin)
+    return (
+      Math.abs(p.y) < 1.5 &&
+      this.lights.ns !== ns &&
+      ahead(W.entry, W.intersection, 6, 40) &&
+      Math.abs(ns ? p.z - W.intersection : p.x - W.entry) >= W.stop
+    )
   }
   tick(dt: number, gas = 0, stop = 0, turn = 0, hand = false) {
     if (this.paused) return
@@ -256,6 +291,19 @@ export class Game {
     }
     if (a.mode !== 'DRIVE') return
     const old = c.p
+    const b = W.bounds
+    if (
+      !Number.isFinite(surface(old)) ||
+      old.y < b.minY ||
+      old.y > b.maxY ||
+      old.x < b.minX ||
+      old.x > b.maxX ||
+      old.z < b.minZ ||
+      old.z > b.maxZ
+    ) {
+      this.countBlocked(dt)
+      return
+    }
     const aim =
       guide(old) ?? guide(old, returnRoute) ?? guide(old, bridgeReturn)
     c.step(
@@ -271,12 +319,18 @@ export class Game {
       (p) => Number.isFinite(surface(p)) && this.free(p, false),
       aim,
     )
-    if (old === c.p && gas) this.stuck += dt
-    else if (!gas || Math.abs(c.v) > 0.5) this.stuck = 0
-    if (this.stuck >= 2) {
-      this.reset()
-      this.notify('已返回安全点')
-    }
+    // A collision rebounds briefly. Count its stationary recovery frame,
+    // but never accumulate separate impacts or time spent in a queue.
+    if (
+      !gas ||
+      hand ||
+      stop ||
+      old.x !== c.p.x ||
+      old.z !== c.p.z ||
+      this.waiting(old)
+    )
+      this.stuck = 0
+    else if (old === c.p || this.stuck > 0) this.countBlocked(dt)
     const line = W.intersection + W.stop + carSize.length / 2
     if (
       old.y === 0 &&

@@ -1,6 +1,8 @@
 import {
   W,
   offPath,
+  offEdges,
+  landing,
   entry,
   tau,
   shafts,
@@ -35,22 +37,39 @@ export function stairs(p: Point) {
     p.x >= W.stair.x - 22 * W.stair.run
   )
 }
+// Same diagonal and vertex order as strip(). Interpolate the actual mesh
+// triangles so the tires follow the grade even near the inside rail.
+function triangleHeight(a: Point, b: Point, c: Point, p: Point) {
+  const bx = b.x - a.x,
+    bz = b.z - a.z,
+    cx = c.x - a.x,
+    cz = c.z - a.z,
+    dx = p.x - a.x,
+    dz = p.z - a.z,
+    det = bx * cz - bz * cx,
+    u = (dx * cz - dz * cx) / det,
+    v = (bx * dz - bz * dx) / det
+  if (u >= -1e-8 && v >= -1e-8 && u + v <= 1 + 1e-8)
+    return a.y + u * (b.y - a.y) + v * (c.y - a.y)
+}
 export function surface(p: Point, foot = false) {
   const { x, y, z } = p
   if (z >= W.split && y > -0.6) {
-    const q = offPath[nearest(offPath, p)]
-    if (
-      Math.hypot(x - q.x, z - q.z) < W.offWidth / 2 + 0.12 &&
-      Math.abs(y - q.y) < 0.8
-    )
-      return q.y
+    for (let i = 1; i < offPath.length; i++) {
+      const q = offPath[i]
+      if (
+        Math.abs(q.z - z) > W.offWidth / 2 + W.offStep ||
+        Math.abs(q.x - x) > W.offWidth / 2 + W.offStep ||
+        Math.abs(q.y - y) > 0.8
+      )
+        continue
+      const [a, b] = offEdges[i - 1],
+        [c, d] = offEdges[i]
+      const h = triangleHeight(a, c, b, p) ?? triangleHeight(b, c, d, p)
+      if (h !== undefined) return Math.abs(h) < 1e-10 ? 0 : h
+    }
   }
-  if (
-    y > W.deck - 1 &&
-    z >= W.start &&
-    z <= W.split + 0.1 &&
-    Math.abs(x) <= W.rail
-  )
+  if (y > W.deck - 1 && z >= W.start && z <= W.split && Math.abs(x) <= W.rail)
     return W.deck
   if (y > 1) return NaN
   if (foot && stairs(p)) {
@@ -68,7 +87,30 @@ export function surface(p: Point, foot = false) {
         if (Math.abs(y - h) < 0.65) return h
       }
     }
-    if (y > -0.65 && z >= W.top - (foot ? 6 : 0) && z <= 211 && x > 4 && x < 58)
+    // The approach lanes flank the final straight. Keep the ramp rails
+    // solid even where the two surfaces are virtually level.
+    if (
+      y > -0.65 &&
+      z > landing.z &&
+      z <= W.apron.end &&
+      x >= W.apron.x &&
+      x <= W.apron.x + W.apron.width
+    ) {
+      if (
+        y > 0 ||
+        (z < landing.z + W.offLength / W.deck &&
+          Math.abs(x - landing.x) < W.offWidth / 2 + 0.18)
+      )
+        return NaN
+      return 0
+    }
+    if (
+      y > -0.65 &&
+      z >= W.top - (foot ? 6 : 0) &&
+      z <= landing.z &&
+      x > 4 &&
+      x < 58
+    )
       return 0
     if (
       y > -0.65 &&
@@ -116,8 +158,8 @@ const turn = Array.from({ length: 41 }, (_, k) => {
 const spiral = Array.from({ length: 721 }, (_, k) => helix(0, k / 240))
 export const route = [
   ...line(spawn, offPath[0]),
-  ...offPath,
-  ...line(south(210), south(W.top)),
+  ...offPath.slice(0, -1),
+  ...line(landing, south(W.top)),
   ...line(south(W.top), south(bottom)),
   ...turn,
   ...line(turn[40], helix(0, 0)),

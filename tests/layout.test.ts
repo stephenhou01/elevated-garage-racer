@@ -37,3 +37,36 @@ it('parking inventory', () => {
     expect(count).toBeLessThanOrEqual(18)
   }
 })
+import { offPath, offEdges, spawn, dist, offset } from '../src/sim/worldLayout'
+it('W5 ramp enters east, swings south and shares both mesh triangles with surface()', () => {
+  expect(off(1).x).toBeGreaterThan(spawn.x)
+  expect(off(118).a).toBeCloseTo(Math.PI)
+  expect(W.offWidth).toBe(3.4)
+  let length = 0
+  for (let i = 1; i < offPath.length; i++) {
+    const p = offPath[i - 1],
+      q = offPath[i]
+    const ds = Math.hypot(p.x - q.x, p.z - q.z)
+    length += ds
+    expect(Math.abs(q.a - p.a)).toBeLessThanOrEqual(0.5 / 18 + 1e-9)
+    expect((p.y - q.y) / ds).toBeLessThanOrEqual(0.09)
+    const [a, b] = offEdges[i - 1],
+      [c, d] = offEdges[i]
+    expect(dist(a, b)).toBeCloseTo(3.4, 8)
+    for (const tri of [
+      [a, c, b],
+      [b, c, d],
+    ]) {
+      const mid = { x: 0, y: 0, z: 0 }
+      for (const k of ['x', 'y', 'z'] as const)
+        for (const v of tri) mid[k] += v[k] / 3
+      expect(surface({ ...mid, y: p.y })).toBeCloseTo(mid.y, 8)
+    }
+    for (const side of [-1, 1]) {
+      expect(surface(offset(q, 0, side * 1.7))).toBeCloseTo(q.y, 8)
+    }
+  }
+  expect(length).toBeCloseTo(118, 2)
+  for (let z = 210; z >= 196; z -= 0.05)
+    expect(surface({ x: 28, z, y: 0 })).toBe(0)
+})

@@ -5,7 +5,9 @@ import { makeCar } from './car'
 import { outside, garage, mechanisms } from './world'
 import { box, mesh, std, black } from './materials'
 import { sky, wind } from './landscape'
+import { CameraObstacles } from './cameraObstacles'
 export class View {
+  obstacles = new CameraObstacles()
   renderer = new T.WebGLRenderer({
     antialias: true,
     powerPreference: 'high-performance',
@@ -33,6 +35,8 @@ export class View {
   mechanisms: () => void
   constructor(public game: Game) {
     const { renderer: r, scene: s, sun } = this
+    // Simulation north (+Z) maps to Three's forward (-Z), with +X east.
+    s.scale.z = -1
     document.body.prepend(r.domElement)
     r.toneMapping = T.ACESFilmicToneMapping
     r.outputColorSpace = T.SRGBColorSpace
@@ -65,14 +69,15 @@ export class View {
       this.outside,
       this.avatar,
     )
-    outside(this.outside)
+    outside(this.outside, this.obstacles)
     for (let i = 1; i <= 4; i++) {
       const g = new T.Group()
-      garage(g, i)
+      garage(g, i, this.obstacles)
       this.levels.push(g)
       s.add(g)
     }
     this.mechanisms = mechanisms(s, game)
+    this.obstacles.collect(s)
     this.traffic = game.traffic.cars.map((_, i) => {
       const car = makeCar(i + 1)
       s.add(car.g)
@@ -116,7 +121,7 @@ export class View {
     this.renderer.setPixelRatio(
       Math.min(devicePixelRatio, [1, 1.25, 1.75][this.quality]),
     )
-    this.renderer.setSize(innerWidth, innerHeight)
+    this.renderer.setSize(innerWidth, innerHeight, false)
     this.camera.aspect = innerWidth / innerHeight
     this.camera.updateProjectionMatrix()
     this.renderer.shadowMap.enabled = this.quality > 0
@@ -208,7 +213,7 @@ export class View {
     const a = p.a + this.orbit,
       q = offset({ ...p, a }, -back),
       look = offset({ ...p, a }, 8)
-    if (night && back > 0) {
+    if (p.y < 0 && !e.riding && back > 0) {
       for (const center of shafts) {
         const r = Math.hypot(p.x - center.x, p.z - center.z)
         if (Math.abs(r - W.r) > W.spiral / 2) continue
@@ -216,18 +221,18 @@ export class View {
         q.x = center.x + (q.x - center.x) * k
         q.z = center.z + (q.z - center.z) * k
       }
-      q.x = clamp(q.x, W.garage.x + 0.4, W.garage.x + W.garage.w - 0.4)
-      q.z = clamp(q.z, W.garage.z + 0.4, W.garage.z + W.garage.d - 0.4)
+      this.obstacles.clamp(p, q, h)
+      back = Math.hypot(p.x - q.x, p.z - q.z)
     }
-    c.position.set(q.x, p.y + h - back * Math.sin(pitch) + shake, q.z)
+    c.position.set(q.x, p.y + h - back * Math.sin(pitch) + shake, -q.z)
     c.lookAt(
       look.x,
       p.y + (actor.visible ? 1 : 0) + 8 * Math.sin(pitch),
-      look.z,
+      -look.z,
     )
     if (e.riding) {
-      c.position.set(p.x, p.y + 1.54 - e.shake, p.z + 0.42)
-      c.lookAt(p.x, p.y + 1.425 + e.shake * 0.28, p.z - 0.8)
+      c.position.set(p.x, p.y + 1.54 - e.shake, -p.z - 0.42)
+      c.lookAt(p.x, p.y + 1.425 + e.shake * 0.28, -p.z + 0.8)
       r.toneMappingExposure *= 1 - e.drop
     }
     c.fov = 62 + Math.abs(car.v) * 0.225

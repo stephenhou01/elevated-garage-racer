@@ -1,8 +1,22 @@
 import { W, offset, floors, spawn, clamp, type Pose } from './worldLayout'
-import { offPath, dist } from './worldLayout'
+import { offPath, dist, landing } from './worldLayout'
+import { carSize } from './vehicle'
 import { line, route } from './roads'
 import type { Gate } from './barriers'
 import type { Lights } from './trafficLights'
+const nose = carSize.length / 2
+const stopCenter = W.stop + nose + 0.85
+
+// Two straights joined by semicircles. Parameterize turns by arc length
+// so a car keeps its identity and speed through both lane changes.
+const loops = {
+  bridge: { lo: W.start + 3, hi: W.split - 3, radius: W.lane / 2, axis: 0 },
+  ns: { lo: W.intersection - 27, hi: W.bounds.maxZ - 7, radius: 3.45, axis: 0 },
+  ew: { lo: -9, hi: 120, radius: W.cross / 4, axis: Math.PI / 2 },
+  garage: { lo: 112, hi: 151, radius: 1.6, axis: 0 },
+}
+type Loop = keyof typeof loops
+
 const endOfBend = route.findIndex((p) => p.y === floors[1] && p.x > 33.99)
 const parkingTurn = Array.from({ length: 49 }, (_, i) => {
   const a = (i * Math.PI) / 96
@@ -19,6 +33,7 @@ const approach = [
   ...parkingTurn,
 ]
 export class TrafficCar {
+  turn?: { start: Pose; angle: number; radius: number }
   brake = false
   reaction = 0
   waited = false
@@ -26,7 +41,7 @@ export class TrafficCar {
     public p: Pose,
     public v: number,
     public cruise: number,
-    public route: string,
+    public route: Loop | 'entry',
   ) {}
 }
 export function follow(car: TrafficCar, dt: number, gap: number) {
@@ -34,7 +49,7 @@ export function follow(car: TrafficCar, dt: number, gap: number) {
   car.brake = target < car.v - 0.01
   car.v += clamp(target - car.v, -7.5 * dt, 3.4 * dt)
   const move = Math.max(0, Math.min(car.v * dt, gap))
-  if (move < car.v * dt) car.v = 0
+  if (move < car.v * dt) car.v = move / dt
   car.p = offset(car.p, move)
 }
 export class Traffic {
@@ -62,7 +77,7 @@ export class Traffic {
         this.cars.push(
           new TrafficCar(
             {
-              x: W.entry - d * (11.7 + i * 7.5),
+              x: W.entry - d * (stopCenter + i * 7.5),
               z: W.intersection - (d * W.cross) / 4,
               y: 0,
               a: (d * Math.PI) / 2,
@@ -76,8 +91,8 @@ export class Traffic {
           this.cars.push(
             new TrafficCar(
               {
-                x: W.entry + d * 3.45,
-                z: W.intersection - d * (11.7 + i * 7.5),
+                x: W.entry + d * loops.ns.radius,
+                z: W.intersection - d * (stopCenter + i * 7.5),
                 y: 0,
                 a: d > 0 ? 0 : Math.PI,
               },
@@ -97,19 +112,41 @@ export class Traffic {
   tick(dt: number, l: Lights, players: Pose[], gate?: Gate) {
     const obstacles = [...players, ...this.cars.map((c) => c.p)]
     for (const c of this.cars) {
-      if (c === this.inbound) {
+      if (c.route === 'entry') {
         this.driveIn(dt, l, players, gate)
         continue
       }
       const { p, route } = c,
         ns = route === 'ns',
         cross = ns || route === 'ew'
-      const dir = Math.cos(p.a) + Math.sin(p.a)
+      const { lo, hi, axis } = loops[route]
+      // The north turnaround is wider so returning cars clear the low
+      // end of the flyover. Merge back before the stop line.
+      const dir = Math.cos(p.a - axis) > 0 ? 1 : -1
+      const radius = loops[route].radius + (ns && dir > 0 ? 2 : 0)
+      const remaining =
+        dir > 0 ? hi - (axis ? p.x : p.z) : (axis ? p.x : p.z) - lo
+      if (c.turn) {
+        const t = c.turn,
+          radius = t.radius
+        const da = Math.min(Math.PI - t.angle, (c.v * dt) / radius)
+        t.angle += da
+        const q = offset(
+          t.start,
+          radius * Math.sin(t.angle),
+          radius * (Math.cos(t.angle) - 1),
+        )
+        q.a = t.start.a - t.angle
+        c.p = q
+        if (t.angle >= Math.PI - 1e-10) {
+          c.turn = undefined
+          c.p.a = axis + (Math.cos(t.start.a - axis) > 0 ? Math.PI : 0)
+        }
+        continue
+      }
       const s = dir * (ns ? p.z - W.intersection : p.x - W.entry)
       let gap =
-        cross && l.ns !== ns && s <= -W.stop - 2.36
-          ? -W.stop - 3.16 - s
-          : Infinity
+        cross && l.ns !== ns && s <= -W.stop - nose ? -stopCenter - s : Infinity
       for (const q of obstacles) {
         if (q === p || Math.abs(q.y - p.y) > 1.4) continue
         const dx = q.x - p.x,
@@ -125,46 +162,34 @@ export class Traffic {
         )
           gap = Math.min(gap, f - (same ? 7.4 : 4.1))
       }
-      const edge = ns ? 27 : 86
-      const back = ns ? 28 : 84
-      const end = route === 'bridge' ? (dir > 0 ? W.split + 2 : -W.start) : edge
-      const next =
-        route === 'bridge'
-          ? { ...p, z: dir > 0 ? W.start : W.split }
-          : ns
-            ? { ...p, z: W.intersection - dir * back }
-            : { ...p, x: W.entry - dir * back }
-      if (
-        route !== 'garage' &&
-        obstacles.some(
-          (q) =>
-            q !== p &&
-            Math.abs(q.y - next.y) < 1.5 &&
-            Math.abs(
-              Math.sin(p.a) * (q.z - next.z) - Math.cos(p.a) * (q.x - next.x),
-            ) < 1.86 &&
-            Math.hypot(q.x - next.x, q.z - next.z) < 7.35,
-        )
-      )
-        gap = Math.min(gap, end - (cross ? s : p.z * dir) - 0.5)
-      if (cross && s < -W.stop - 2.36) {
+      const cornerSpeed = Math.min(c.cruise, Math.sqrt(4 * radius))
+      gap = Math.min(gap, remaining + cornerSpeed ** 2 / 14)
+      if (cross && s < -W.stop - nose) {
         if (l.ns !== ns) {
           c.waited = true
-          c.reaction = Math.max(0, Math.round((-s - W.stop - 3.16) / 7.4)) * 0.7
+          c.reaction = Math.max(0, Math.round((-s - stopCenter) / 7.4)) * 0.7
         } else if (c.waited && c.reaction > 0) {
           c.reaction -= dt
           gap = 0
         } else c.waited = false
       }
-      follow(c, dt, gap)
-      if (route === 'bridge' && (c.p.z > W.split + 2 || c.p.z < W.start))
-        c.p.z = dir > 0 ? W.start : W.split
-      if (cross && s > edge) {
-        if (ns) c.p.z = W.intersection - dir * back
-        else c.p.x = W.entry - dir * back
+      const merging =
+        ns && dir < 0 && p.z > landing.z && p.x < W.entry - loops.ns.radius
+      if (merging) {
+        const angle = Math.atan2(
+          W.entry - loops.ns.radius - p.x,
+          p.z - landing.z,
+        )
+        c.p = { ...p, a: Math.PI - angle }
       }
-      if (route === 'garage' && (c.p.z > 151 || c.p.z < 112)) {
-        c.p.a = dir > 0 ? Math.PI : 0
+      follow(c, dt, gap)
+      if (merging && c.p.z <= landing.z) {
+        c.p.x = W.entry - loops.ns.radius
+        c.p.a = Math.PI
+      }
+      if (c.v * dt >= remaining && c.v > 0) {
+        c.p = offset(p, remaining)
+        c.turn = { start: c.p, angle: 0, radius }
       }
     }
   }
@@ -177,8 +202,8 @@ export class Traffic {
       return
     }
     let gap = Infinity
-    if (p.z < 211 && p.z >= W.intersection + W.stop + 2.36 && !l.ns)
-      gap = p.z - W.intersection - W.stop - 3.16
+    if (p.y === 0 && p.z >= W.intersection + W.stop + nose && !l.ns)
+      gap = p.z - W.intersection - stopCenter
     if (gate?.blocked && p.z > W.gates[0].z)
       gap = Math.min(gap, p.z - W.gates[0].z - 2.7)
     for (const q of players) {

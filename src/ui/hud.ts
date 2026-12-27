@@ -1,6 +1,21 @@
 import { Game, landing } from '../sim/game'
-import { W, shafts, offPath, bays } from '../sim/worldLayout'
-import { route } from '../sim/roads'
+import {
+  W,
+  shafts,
+  offPath,
+  bays,
+  parked,
+  floor,
+  floors,
+  colors,
+} from '../sim/worldLayout'
+import { bottom, exitTop, route } from '../sim/roads'
+const approach = [
+  { x: W.lane / 2, z: W.start },
+  ...offPath,
+  { x: W.entry, z: W.top },
+]
+const floorRoutes = floors.map((_, i) => route.filter((q) => floor(q.y) === i))
 const paths = {
   road: 'M8 3 3 21M16 3l5 18M12 4v3m0 4v3m0 4v3',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
@@ -43,14 +58,19 @@ export function setup() {
 function map(g: Game) {
   const c = (el('plan') as HTMLCanvasElement).getContext('2d')!,
     p = g.p,
-    inside = p.y < -0.6
+    n = floor(p.y),
+    inside = n > 0,
+    b = W.garage,
+    cx = inside ? b.x + b.w / 2 : p.x,
+    cz = inside ? b.z + b.d / 2 : p.z,
+    cy = inside ? 151 : 222
   c.setTransform(1, 0, 0, 1, 0, 0)
   c.clearRect(0, 0, 440, 302)
   c.save()
-  c.translate(220, 222)
+  c.translate(220, cy)
   const scale = inside ? 5 : 1.04
   c.scale(scale, -scale)
-  c.translate(-p.x, -p.z)
+  c.translate(-cx, -cz)
   function line(points: { x: number; z: number }[], w: number, col: string) {
     c.strokeStyle = col
     c.lineWidth = w
@@ -59,21 +79,46 @@ function map(g: Game) {
     c.stroke()
   }
   if (inside) {
-    const b = W.garage
-    c.strokeStyle = '#97a9ae'
+    const y = floors[n],
+      accent = '#' + colors[n].toString(16).padStart(6, '0')
+    c.strokeStyle = accent
     c.lineWidth = 0.7
     c.strokeRect(b.x, b.z, b.w, b.d)
-    for (const q of bays.slice(0, 36))
-      c.strokeRect(q.x - 1.25, q.z - 2.6, 2.5, 5.3)
-    for (const q of shafts) {
-      c.beginPath()
-      c.lineWidth = 3.6
-      c.strokeStyle = '#607583'
-      c.arc(q.x, q.z, W.r, 0, 7)
-      c.stroke()
+    c.strokeStyle = '#97a9ae'
+    c.fillStyle = '#79919f'
+    for (const q of bays) {
+      if (q.y !== y) continue
+      c.strokeRect(q.x - W.bay / 2, q.z - W.depth / 2, W.bay, W.depth)
+      if (parked.includes(q)) c.fillRect(q.x - 0.9, q.z - 2, 1.8, 4)
     }
-    c.fillStyle = '#fff'
-    c.fillRect(W.lift.x - 1, W.lift.z - 1, 2, 2)
+    if (n === 1) {
+      for (const [x, z] of [
+        [W.entry, bottom],
+        [W.exit, exitTop - W.length],
+      ])
+        c.fillRect(x - W.ramp / 2, z, W.ramp, W.top - z)
+    }
+    for (const q of shafts) {
+      const open = q.sign > 0 ? n < 4 : n > 1
+      c.beginPath()
+      c.lineWidth = W.spiral
+      c.strokeStyle = open ? '#79919f' : '#384150'
+      c.arc(q.x, q.z, W.r, 0, Math.PI * 2)
+      c.stroke()
+      if (open) {
+        c.save()
+        c.translate(q.x, q.z)
+        c.scale(1, -1)
+        c.fillStyle = 'white'
+        c.font = 'bold 4px Arial'
+        c.textAlign = 'center'
+        c.fillText((q.sign > 0 ? '↓' : '↑') + 'B' + (n + q.sign), 0, 1.5)
+        c.restore()
+      }
+    }
+    c.fillStyle = n === 4 ? '#b9fa59' : '#607583'
+    c.fillRect(W.lift.x - 1.5, W.lift.z - 1.5, 3, 3)
+    line(floorRoutes[n], 1.1, '#b9fa59')
   } else {
     for (let i = -3; i < 6; i++)
       for (let j = -2; j < 8; j++) {
@@ -82,30 +127,15 @@ function map(g: Game) {
       }
     line(
       [
-        { x: -80, z: 196 },
-        { x: 155, z: 196 },
+        { x: -80, z: W.intersection },
+        { x: 155, z: W.intersection },
       ],
       9,
       '#64717b',
     )
-    line(
-      [{ x: 0, z: -90 }, { x: 0, z: 176 }, ...offPath, { x: 28, z: 158 }],
-      13,
-      '#84909a',
-    )
-    line(
-      [{ x: 0, z: -90 }, { x: 0, z: 176 }, ...offPath, { x: 28, z: 158 }],
-      10,
-      '#384150',
-    )
-  }
-  line(route, inside ? 1.26 : 3.25, '#b9fa59')
-  if (!inside) {
-    line(
-      [{ x: 0, z: -40 }, { x: 0, z: 176 }, ...offPath, { x: 28, z: 158 }],
-      4,
-      '#b9fa59',
-    )
+    line(approach, 13, '#84909a')
+    line(approach, 10, '#384150')
+    line(approach, 4, '#b9fa59')
     for (const car of g.traffic.cars)
       if (car.route === 'bridge') {
         c.fillStyle = '#f6f7fc'
@@ -114,7 +144,7 @@ function map(g: Game) {
   }
   c.restore()
   c.save()
-  c.translate(220, 222)
+  c.translate(220 + (p.x - cx) * scale, cy - (p.z - cz) * scale)
   c.rotate(p.a)
   c.fillStyle = '#b9fa59'
   c.lineWidth = 5

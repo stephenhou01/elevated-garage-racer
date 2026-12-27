@@ -81,8 +81,23 @@ export function run() {
     if (drag && !g.paused) v.orbit -= e.movementX * 0.006
   }
   canvas.onlostpointercapture = () => (drag = false)
+  let autoPaused = false
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pause(true)
+    drag = false
+    if (document.hidden) {
+      if (!g.paused) {
+        autoPaused = true
+        pause(true)
+      }
+    } else {
+      prev = performance.now()
+      acc = 0
+      if (autoPaused) {
+        autoPaused = false
+        pause(false)
+        if (sound.ctx) sound.start()
+      }
+    }
   })
   let prev = performance.now(),
     acc = 0

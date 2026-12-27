@@ -161,7 +161,7 @@ function trees(g: T.Group) {
     const z = -43 + i * 9.6
     locations.push(
       [-6.45, 10.1, z, range(0.88, 1.24)],
-      [6.5, 0, z + 4, range(0.93, 1.04)],
+      [z + 4 > W.split ? 12 : 6.5, 0, z + 4, range(0.93, 1.04)],
     )
     for (let j = 0; j < 3; j++) {
       const x = range(10, 40)

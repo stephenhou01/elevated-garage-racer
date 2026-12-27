@@ -1,6 +1,7 @@
 export const floors = [0, -3.6, -7.2, -10.8, -14.4],
   colors = [0, 0xe23b3b, 0x2f6bff, 0xe0a100, 0x2fa36b]
 export const W = {
+  bounds: { minX: -90, maxX: 130, minY: -16.2, maxY: 62, minZ: -80, maxZ: 250 },
   lane: 3.05,
   width: 6.1,
   rail: 3.2,
@@ -8,7 +9,9 @@ export const W = {
   start: -40,
   end: 220,
   split: 176,
+  apron: { x: 13, width: 30, end: 250 },
   offLength: 118,
+  offStep: 0.5,
   offWidth: 3.4,
   minR: 18,
   intersection: 196,
@@ -20,6 +23,7 @@ export const W = {
   length: 30,
   grade: 0.12,
   ramp: 3.5,
+  aisleLeft: 64,
   aisle: 5.6,
   level: 3.6,
   height: 3.2,
@@ -59,35 +63,47 @@ export function offset(p: Pose, f: number, s = 0) {
 }
 export const spawn = { x: W.lane / 2, z: -22, y: W.deck, a: 0 }
 export const floor = (y: number) => clamp(Math.round(-y / W.level), 0, 4)
+// The landing is less than a turn diameter east of the split. Enter east,
+// countersteer for clearance, then sweep through east to face due south.
 const R = W.minR,
-  angle = Math.acos((W.entry - spawn.x) / (2 * R)),
-  bend = R * (Math.PI + 2 * angle)
-const lead =
-  (W.offLength -
-    bend +
-    W.intersection +
-    14 -
-    W.split -
-    2 * R * Math.sin(angle)) /
-  2
+  east = 0.44,
+  west = Math.acos((W.entry - spawn.x) / (2 * R) + Math.cos(east) - 1),
+  straight = W.offLength - R * (Math.PI + 2 * (east + west)),
+  landingZ = W.intersection + 14,
+  north =
+    (straight +
+      landingZ -
+      W.split -
+      2 * R * (Math.sin(east) + Math.sin(west))) /
+    2
 export function off(s: number): Pose {
-  const t = clamp(s - lead, 0, bend),
-    a = t < R * angle ? -t / R : t / R - 2 * angle
-  const first = t < R * angle
-  return {
-    x:
-      spawn.x +
-      R * (first ? Math.cos(a) - 1 : 2 * Math.cos(angle) - 1 - Math.cos(a)),
-    z:
-      W.split +
-      Math.min(s, lead) +
-      R * (first ? -Math.sin(a) : 2 * Math.sin(angle) + Math.sin(a)) -
-      Math.max(0, s - lead - bend),
-    y: W.deck * (1 - s / W.offLength),
-    a,
+  const p = { ...spawn, z: W.split, y: W.deck * (1 - s / W.offLength) }
+  function arc(radius: number, angle: number) {
+    const length = Math.min(s, Math.abs(radius * angle))
+    const a = p.a + length / radius
+    p.x += radius * (Math.cos(p.a) - Math.cos(a))
+    p.z += radius * (Math.sin(a) - Math.sin(p.a))
+    p.a = a
+    s -= length
   }
+  arc(R, east)
+  arc(-R, east + west)
+  arc(R, west)
+  p.z += Math.min(s, north)
+  s = Math.max(0, s - north)
+  arc(R, Math.PI)
+  p.z -= s
+  return p
 }
-export const offPath = Array.from({ length: 237 }, (_, i) => off(i / 2))
+export const offPath = Array.from(
+  { length: W.offLength / W.offStep + 1 },
+  (_, i) => off(i * W.offStep),
+)
+export const landing = offPath[offPath.length - 1]
+export const offEdges = offPath.map((p) => [
+  offset(p, 0, -W.offWidth / 2),
+  offset(p, 0, W.offWidth / 2),
+])
 export const tau = Math.PI * 2
 export function helix(i: number, t: number): Pose {
   const c = shafts[i],
