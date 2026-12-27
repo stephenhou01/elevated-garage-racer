@@ -23,8 +23,6 @@ const paths = {
   audio: 'M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8m3-11q7 7 0 14',
   mute: 'M3 9h4l5-5v16l-5-5H3z M16 9l6 6m0-6-6 6',
   arrow: 'M6 19v-7q0-5 5-5h8m-5-5 5 5-5 5',
-  left: 'M15 5l-7 7 7 7',
-  right: 'M9 5l7 7-7 7',
   reset: 'M4 10a8 8 0 1 1 1 7M4 4v6h6',
   pedal: 'M7 3h10l2 18H5z M10 7v9m4-9v9',
 }
@@ -37,22 +35,22 @@ export function setup() {
     `
  <div id="vignette"></div>
  <div id="nav" class="glass"><div id="road">${icon('road')}</div><div><strong id="place">高架</strong><div id="next"></div></div></div>
- <div id="tools"><button data-key="KeyC" title="切换镜头 C">${icon('camera')}</button><button id="audio" data-key="KeyV" title="声音">${icon('audio')}</button><button data-key="Escape" title="暂停 Esc">${icon('pause')}</button></div>
+ <div id="tools"><button id="btn-cam" data-cam-count="0" data-key="KeyC" title="切换镜头 C">${icon('camera')}</button><button id="btn-mute" data-mute-count="0" data-key="KeyV" title="声音">${icon('audio')}</button><button id="btn-pause" data-key="Escape" title="暂停 Esc">${icon('pause')}</button></div>
  <div id="signal" class="glass" hidden></div>
  <div id="display" hidden></div>
  <div id="map" class="glass"><canvas width="440" height="302" id="plan"></canvas><small>N</small><kbd>M</kbd></div>
  <div id="speed"><div id="dial"><b id="num">0</b><div><strong id="gear">D</strong><span>km/h</span></div></div><div id="rpm">${'<i></i>'.repeat(27)}</div></div>
  <div id="notice" class="glass" hidden></div>
  <div id="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 驾驶</span><span><kbd>空格</kbd> 手刹</span><span><kbd>E</kbd> 下车</span><span><kbd>C</kbd> 镜头</span></div>
- <div id="touch"><div id="steer"><button data-key="KeyA">${icon('left')}</button><button data-key="KeyD">${icon('right')}</button></div>
- <div id="drive"><button data-key="KeyS">刹车</button><button data-key="KeyW">${icon('pedal')}油门</button></div>
- <button data-key="Space">手刹</button><button data-key="KeyE">下车</button><div id="rotate">横屏驾驶更稳</div></div>
- <div id="pause" hidden><section class="glass"><small>高架地库　 /　 开到 B4</small><h2>已暂停</h2>
- <label>画质<select id="quality"><option value="-1">自动</option><option value="0">流畅</option><option value="1">均衡</option><option value="2">精细</option></select></label>
+ <div id="touch"><div id="steer" data-touch-direct="true" aria-label="方向舵" role="group"><span></span></div>
+ <div id="drive"><button data-touch-direct="true" data-key="KeyS">刹车</button><button data-touch-direct="true" data-key="KeyW">${icon('pedal')}油门</button></div>
+ <button data-touch-direct="true" data-key="Space">手刹</button><button data-key="KeyE">下车</button><div id="rotate">横屏驾驶更稳</div></div>
+ <div id="pause-panel" role="dialog" aria-labelledby="pause-title" hidden><section class="glass"><small>高架地库　 /　 开到 B4</small><h2 id="pause-title">已暂停</h2>
+ <div data-touch-scroll="true"><label>画质<select id="quality"><option value="-1">自动</option><option value="0">流畅</option><option value="1">均衡</option><option value="2">精细</option></select></label>
  <label>车漆<select id="paint"><option>墨绿</option><option>石墨灰</option><option>珍珠白</option><option>酒红</option><option>深蓝</option><option>琥珀金</option></select></label>
  <label>显示小地图<input type="checkbox" id="showmap" checked></label><label>陀螺仪转向<input type="checkbox" id="gyro"></label><label>减弱动态效果<input type="checkbox" id="reduce"></label>
- <p>W / S 前进、刹车或倒车　 A / D 转向<br>停稳按 E 上下车或乘梯　 M 小地图<br>松开方向键沿引导路线转弯，入弯请减速</p>
- <footer><button data-key="KeyR">${icon('reset')} 重置</button><button data-key="Escape">继续驾驶</button></footer></section></div>`,
+ <p>W / S 前进、刹车或倒车　 A / D 转向<br>停稳按 E 上下车或乘梯　 M 小地图<br>松开方向键沿引导路线转弯，入弯请减速</p></div>
+ <footer><button data-key="KeyR">${icon('reset')} 重置</button><button id="btn-resume" data-key="Escape">继续驾驶</button></footer></section></div>`,
   )
 }
 function map(g: Game) {

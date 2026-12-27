@@ -1,9 +1,64 @@
 <!doctype html>
 <html lang="zh-CN">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
-  /><title>高架地库 · 开到 B4</title>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>高架地库 · 开到 B4</title>
+    <style>
+html,body,dialog,button,input,select,textarea,a,[role="button"]{touch-action:manipulation}
+[data-touch-surface],canvas,[data-touch-direct],dialog::backdrop{touch-action:none}
+[data-touch-scroll]{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+    </style>
+    <script>
+(() => {
+  'use strict';
+  const capture = {capture:true, passive:false};
+  const cancel = event => { if (event.cancelable) event.preventDefault(); };
+  for (const type of ['dblclick','gesturestart','gesturechange','gestureend']) {
+    document.addEventListener(type, cancel, capture);
+  }
+  let last, tap;
+  const clear = () => { last = tap = null; };
+  const distance = (a,b) => Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  document.addEventListener('touchstart', event => {
+    if (event.touches.length !== 1 || !(event.target instanceof Element)) return clear();
+    const point = event.touches[0];
+    const quick = !!last && event.timeStamp-last.time <= 450 && distance(last.point,point) <= 64;
+    last = null;
+    tap = {point, quick, target:event.target, canceled:false};
+    if (quick && !event.target.closest('[data-touch-scroll]')) {
+      cancel(event);
+      tap.canceled = event.defaultPrevented;
+    }
+  }, capture);
+  document.addEventListener('touchmove', event => {
+    if (tap && (event.touches.length !== 1 || distance(tap.point,event.touches[0]) > 12)) clear();
+  }, {capture:true,passive:true});
+  document.addEventListener('touchend', event => {
+    const current = tap;
+    tap = null;
+    if (!current || event.touches.length || event.changedTouches.length !== 1) return clear();
+    const point = event.changedTouches[0];
+    if (distance(current.point,point) > 12) return clear();
+    last = {point, time:event.timeStamp};
+    if (!current.quick) return;
+    cancel(event);
+    if (!event.isTrusted || !(current.canceled || event.defaultPrevented)) return;
+    const target = current.target;
+    if (target.closest('[data-touch-direct],:disabled,[aria-disabled=true]')) return;
+    const control = target.closest('button,a[href],input,select,textarea,[role=button]');
+    if (!control || !control.contains(document.elementFromPoint(point.clientX,point.clientY))) return;
+    if (control.matches('textarea,input:not([type=button],[type=checkbox],[type=radio],[type=submit],[type=reset])')) {
+      control.focus({preventScroll:true});
+    } else if (typeof control.click === 'function') control.click();
+  }, capture);
+  document.addEventListener('touchcancel', clear, true);
+  document.addEventListener('visibilitychange', clear);
+  window.addEventListener('pagehide', clear);
+  window.addEventListener('resize', clear);
+})();
+    </script>
+  </head>
   <body>
     <div id="boot">高架地库 · 开到 B4</div>
     <script type="module" src="/src/main.ts"></script>

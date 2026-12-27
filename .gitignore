@@ -9,3 +9,4 @@ coverage/
 .env*
 screenshots/
 test-results/
+.local/

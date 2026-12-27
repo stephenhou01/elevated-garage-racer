@@ -9,9 +9,15 @@ export function run() {
     v = new View(g),
     sound = new Engine()
   setup()
+  const canvas = v.renderer.domElement
+  canvas.id = 'game-canvas'
+  canvas.dataset.touchSurface = 'true'
+  let camCount = 0,
+    muteCount = 0
   const pause = (on: boolean) => {
     g.paused = on
-    el('pause').hidden = !on
+    input.clear()
+    el('pause-panel').hidden = !on
     sound.update(g)
   }
   function action(code: string) {
@@ -27,6 +33,7 @@ export function run() {
     switch (code) {
       case 'KeyC':
         v.mode = (v.mode + 1) % 4
+        el('btn-cam').dataset.camCount = String(++camCount)
         break
       case 'KeyE':
         g.interact(!!input.has('Space'))
@@ -37,11 +44,19 @@ export function run() {
         break
       case 'KeyV':
         sound.muted = !sound.muted
-        el('audio').innerHTML = icon(sound.muted ? 'mute' : 'audio')
+        el('btn-mute').dataset.muteCount = String(++muteCount)
+        el('btn-mute').innerHTML = icon(sound.muted ? 'mute' : 'audio')
         break
     }
   }
-  const input = new Controls(action, () => sound.start())
+  const input = new Controls(
+    action,
+    () => sound.start(),
+    canvas,
+    (dx) => {
+      if (!g.paused) v.orbit -= dx * 0.006
+    },
+  )
   const quality = el('quality') as HTMLSelectElement,
     paint = el('paint') as HTMLSelectElement
   quality.onchange = () => (v.lock = Number(quality.value))
@@ -71,19 +86,8 @@ export function run() {
   const showmap = el('showmap') as HTMLInputElement
   showmap.onchange = () => (el('map').hidden = !showmap.checked)
   el('map').onclick = () => action('KeyM')
-  const canvas = v.renderer.domElement
-  let drag = false
-  canvas.onpointerdown = (e) => {
-    canvas.setPointerCapture(e.pointerId)
-    drag = true
-  }
-  canvas.onpointermove = (e) => {
-    if (drag && !g.paused) v.orbit -= e.movementX * 0.006
-  }
-  canvas.onlostpointercapture = () => (drag = false)
   let autoPaused = false
   document.addEventListener('visibilitychange', () => {
-    drag = false
     if (document.hidden) {
       if (!g.paused) {
         autoPaused = true
@@ -111,12 +115,13 @@ export function run() {
           1 / 60,
           input.has('KeyW', 'ArrowUp'),
           input.has('KeyS', 'ArrowDown'),
-          input.turn,
+          g.actor.mode === 'DRIVE' ? input.steering : input.turn,
           !!input.has('Space'),
+          input.rudder,
         )
         acc -= 1 / 60
       }
-      if (!drag) v.orbit *= Math.exp(-dt * 6)
+      if (!input.dragging) v.orbit *= Math.exp(-dt * 6)
       hud(g)
       v.draw(dt)
       sound.update(g)
@@ -126,4 +131,5 @@ export function run() {
   if (import.meta.env.DEV) Object.assign(window, { g, v, hud })
   frame(prev)
   el('boot').remove()
+  document.body.dataset.ready = '1'
 }

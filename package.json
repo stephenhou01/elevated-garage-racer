@@ -7,7 +7,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "verify": "npm run typecheck && npm run build && npm test"
+    "verify": "npm run typecheck && npm run build && npm test",
+    "build:ftp": "node scripts/build-ftp.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

@@ -241,7 +241,14 @@ export class Game {
       Math.abs(ns ? p.z - W.intersection : p.x - W.entry) >= W.stop
     )
   }
-  tick(dt: number, gas = 0, stop = 0, turn = 0, hand = false) {
+  tick(
+    dt: number,
+    gas = 0,
+    stop = 0,
+    turn = 0,
+    hand = false,
+    rudder = { x: 0, y: 0 },
+  ) {
     if (this.paused) return
     this.time += dt
     this.timer -= dt
@@ -281,11 +288,14 @@ export class Game {
     }
     if (a.mode === 'WALK') {
       a.p.a += turn * dt * 2.15
-      const q = offset(a.p, (gas - stop) * dt * 3.1)
+      const forward = gas - stop + rudder.y
+      const speed = Math.hypot(forward, rudder.x)
+      const step = (dt * 3.1) / Math.max(1, speed)
+      const q = offset(a.p, forward * step, rudder.x * step)
       q.y = surface(q, true)
       if (this.free(q, true)) {
         a.p = q
-        this.walk += dt * (gas - stop) * 10
+        this.walk += dt * Math.min(1, speed) * 10
       }
       return
     }

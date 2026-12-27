@@ -1,0 +1,13 @@
+{
+  "steps": [
+    ["visible", "body[data-ready=\"1\"]"],
+    ["visible", "canvas[data-touch-surface]"],
+    ["double", {"selector": "canvas[data-touch-surface]", "x": 0.5, "y": 0.45}, "surface"],
+    ["double", "#btn-cam", "control", ["#btn-cam", "@data-cam-count", "0", "2"]],
+    ["double", "#btn-mute", "control", ["#btn-mute", "@data-mute-count", "0", "2"]],
+    ["tap", "#btn-pause"],
+    ["visible", "#pause-title"],
+    ["double", "#pause-title", "panel"],
+    ["tap", "#btn-resume"]
+  ]
+}

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 export default defineConfig({
   base: './',
-  build: { chunkSizeWarningLimit: 950 },
+  // Preserve the inline game-touch.css contract verbatim in release HTML.
+  build: { cssMinify: false, chunkSizeWarningLimit: 950 },
 })
