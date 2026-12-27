@@ -202,6 +202,18 @@ export function landscape(g: T.Group) {
       new T.Vector3(17, 24, 17).multiplyScalar(range(0.65, 1.32)),
     )
   })
+  for (let z = -45; z < 193; z += 1.65) {
+    for (let j = 0; j < 4; j++) {
+      const k = j === 0 ? range(5.5, 11) : range(0.9, 3.6)
+      outcrops.push(
+        new T.Matrix4().compose(
+          new T.Vector3(-range(6.3, 7.5), 10.28, z + rand() * 1.6),
+          new T.Quaternion().setFromEuler(new T.Euler(0.09, rand() * 6, 0.18)),
+          new T.Vector3(k, k * range(0.65, 1.2), k),
+        ),
+      )
+    }
+  }
   model('rock', (root) => {
     const mat = rock.clone()
     mat.vertexColors = false

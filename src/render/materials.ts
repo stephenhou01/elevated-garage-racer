@@ -25,13 +25,114 @@ export const std = (color: number, roughness = 0.7, metalness = 0) =>
 export const lit = (color: number) =>
   new T.MeshBasicMaterial({ color, toneMapped: false })
 const loader = new T.TextureLoader()
-export function art(name: string) {
+export function art(name: string, ready?: (t: T.Texture) => void) {
   if (typeof document === 'undefined') return new T.Texture()
-  const map = loader.load('./art/' + name + '.webp')
+  const map = loader.load('./art/' + name + '.webp', ready)
   map.colorSpace = T.SRGBColorSpace
   map.wrapS = map.wrapT = T.RepeatWrapping
   map.anisotropy = 4
   return map
+}
+// Pack cavity occlusion and roughness into R/G. Both maps share the same
+// wrapped Sobel neighbourhood so tiled borders never sample a black edge.
+function relief(
+  image: HTMLImageElement,
+  normal: T.Texture,
+  surface: T.Texture,
+) {
+  const size = Math.min(1024, image.width)
+  const el = document.createElement('canvas')
+  el.width = el.height = size
+  const c = el.getContext('2d')!
+  c.drawImage(image, 0, 0, size, size)
+  const pixels = c.getImageData(0, 0, size, size).data
+  const height = new Float32Array(size * size)
+  for (let i = 0; i < height.length; i++) {
+    const j = i * 4
+    height[i] = (pixels[j] + 2 * pixels[j + 1] + pixels[j + 2]) / 1020
+  }
+  const normals = c.createImageData(size, size),
+    packed = c.createImageData(size, size)
+  for (let y = 0; y < size; y++) {
+    const top = ((y + size - 1) % size) * size,
+      mid = y * size,
+      bottom = ((y + 1) % size) * size
+    for (let x = 0; x < size; x++) {
+      const left = (x + size - 1) % size,
+        right = (x + 1) % size
+      const a = height[top + left],
+        b = height[top + x],
+        d = height[top + right]
+      const e = height[mid + left],
+        f = height[mid + x],
+        g = height[mid + right]
+      const h = height[bottom + left],
+        i = height[bottom + x],
+        j = height[bottom + right]
+      const dx = a + 2 * e + h - d - 2 * g - j,
+        dy = h + 2 * i + j - a - 2 * b - d
+      const k = 127.5 / Math.sqrt(1 + dx * dx + dy * dy),
+        o = (mid + x) * 4
+      normals.data[o] = 127.5 + dx * k
+      normals.data[o + 1] = 127.5 + dy * k
+      normals.data[o + 2] = 127.5 + k
+      normals.data[o + 3] = 255
+      packed.data[o] = 255 - 240 * Math.max(0, (b + e + g + i) * 0.25 - f)
+      packed.data[o + 1] = 250 - 66 * f + 22 * Math.abs(dx)
+      packed.data[o + 3] = 255
+    }
+  }
+  for (const [map, data] of [
+    [normal, normals],
+    [surface, packed],
+  ] as const) {
+    const out = document.createElement('canvas')
+    out.width = out.height = size
+    out.getContext('2d')!.putImageData(data, 0, 0)
+    // WebGL immutable storage cannot grow from the 1px placeholder.
+    map.dispose()
+    map.image = out
+    map.needsUpdate = true
+  }
+}
+function detailed(name: string, color: number, rough: number, scale: number) {
+  const m = std(color, rough)
+  if (typeof document === 'undefined') return m
+  const normal = canvas(1, 1, (c) => {
+    c.fillStyle = '#8080ff'
+    c.fillRect(0, 0, 1, 1)
+  })
+  const packed = canvas(1, 1, (c) => {
+    c.fillStyle = 'white'
+    c.fillRect(0, 0, 1, 1)
+  })
+  for (const t of [normal, packed]) {
+    t.colorSpace = T.NoColorSpace
+    t.wrapS = t.wrapT = T.RepeatWrapping
+  }
+  m.normalMap = normal
+  m.normalScale.setScalar(scale)
+  m.aoMap = m.roughnessMap = packed
+  m.map = art(name, (t) => relief(t.image as HTMLImageElement, normal, packed))
+  return m
+}
+
+// Reserve alpha > 1 in the half-float scene buffer for light sources.
+// The direct LDR path simply clamps opaque alpha back to one.
+export function emitter(
+  color: number,
+  intensity: number,
+  map: T.Texture | null = null,
+) {
+  const m = new T.MeshBasicMaterial({ color, map, toneMapped: false })
+  m.color.multiplyScalar(intensity)
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      '#include <opaque_fragment>\n gl_FragColor.a = 5.0;',
+    )
+  }
+  return m
 }
 function texture(name: string, color: number, rough: number, bump: number) {
   const m = std(color, rough)
@@ -39,17 +140,17 @@ function texture(name: string, color: number, rough: number, bump: number) {
   m.bumpScale = bump
   return m
 }
-export const road = texture('tarmac', 0xe1e3e7, 0.8, 0.014),
-  cement = texture('cement', 0xdcdfe1, 0.84, 0.025),
-  rock = texture('cliff', 0xe1dfda, 0.89, 0.18),
+export const road = detailed('tarmac', 0xe1e3e7, 0.91, 0.53),
+  cement = detailed('cement', 0xdcdfe1, 0.94, 0.42),
+  rock = detailed('cliff', 0xe1dfda, 0.98, 1.18),
   bark = texture('bark', 0xddd3c6, 0.91, 0.09),
   ground = texture('ground', 0x99b584, 0.95, 0.035),
-  epoxy = texture('floor', 0xa7b2bf, 0.3, 0.005)
+  epoxy = detailed('floor', 0x939faa, 0.38, 0.14)
 export const steel = std(0xbcc5ce, 0.32, 0.78),
   black = std(0x10151e),
   white = std(0xe9eae4, 0.43),
   yellow = std(0xffbc31, 0.44),
-  lamp = lit(0xfff4d4),
+  lamp = emitter(0xeaf6ff, 3.6),
   red = lit(0xff2132)
 export function gradient(color: string) {
   const map = canvas(128, 128, (c) => {
@@ -137,7 +238,10 @@ export function slab(
 export function batch(g: T.Group) {
   const groups = new Map<string, T.Mesh[]>()
   for (const o of g.children)
-    if (o instanceof T.Mesh && !o.material.transparent) {
+    if (
+      o instanceof T.Mesh &&
+      (!o.material.transparent || !o.material.depthWrite)
+    ) {
       const k = o.geometry.uuid + o.material.uuid
       if (!groups.has(k)) groups.set(k, [])
       groups.get(k)!.push(o)
@@ -151,7 +255,7 @@ export function batch(g: T.Group) {
       inst.setMatrixAt(i, o.matrix)
       g.remove(o)
     })
-    inst.receiveShadow = inst.castShadow = true
+    inst.receiveShadow = inst.castShadow = first.castShadow
     g.add(inst)
   })
 }
@@ -172,16 +276,18 @@ export function sign(
   bg = '#103f46',
   sub = '',
 ) {
-  const key = title + bg + sub + w / h
+  const luminous = y < 0 && h >= 0.5
+  const key = String(luminous) + title + bg + sub + w / h
   if (!labels.has(key)) {
-    const W = 768,
+    const W = w < 0.5 ? 256 : 768,
       H = Math.ceil((W * h) / w)
     const map = canvas(W, H, (c) => {
       c.fillStyle = bg
       c.fillRect(0, 0, W, H)
       c.strokeStyle = 'white'
       c.lineWidth = W * 0.008
-      c.strokeRect(10, 10, W - 20, H - 20)
+      const inset = W * 0.013
+      c.strokeRect(inset, inset, W - 2 * inset, H - 2 * inset)
       c.textAlign = 'center'
       c.textBaseline = 'middle'
       c.fillStyle = 'white'
@@ -192,7 +298,12 @@ export function sign(
         c.fillText(sub, W / 2, H * 0.76, W * 0.9)
       }
     })
-    labels.set(key, new T.MeshBasicMaterial({ map, toneMapped: false }))
+    labels.set(
+      key,
+      luminous
+        ? emitter(0xffffff, 1.65, map)
+        : new T.MeshBasicMaterial({ map, toneMapped: false }),
+    )
   }
   const o = mesh(g, signPlane, labels.get(key)!, x, y, z)
   o.scale.set(w, h, 1)
@@ -232,7 +343,9 @@ export function strip(
   return mesh(g, geo, m)
 }
 // Project the reflected view ray onto the same tube grid as the ceiling fixtures.
+export const fallbackReflection = { value: 1 }
 epoxy.onBeforeCompile = (shader) => {
+  shader.uniforms.fallbackReflection = fallbackReflection
   shader.vertexShader =
     'varying vec3 floorPoint;\n' +
     shader.vertexShader.replace(
@@ -242,7 +355,7 @@ epoxy.onBeforeCompile = (shader) => {
  floorPoint = (modelMatrix * vec4(transformed, 1.)).xyz;`,
     )
   shader.fragmentShader =
-    'varying vec3 floorPoint;\n' +
+    'uniform float fallbackReflection; varying vec3 floorPoint;\n' +
     shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `
@@ -252,7 +365,7 @@ epoxy.onBeforeCompile = (shader) => {
  float fade = step(ray.y,0.)*smoothstep(0.,12.,length(ray))*exp(-length(ray)*0.05);
  float tube = exp(-pow(delta.x/1.16,4.)-pow(delta.y/.105,2.));
  float pool = exp(-dot(delta,delta)*.46);
- outgoingLight += vec3(.84,.91,1.)*(tube*3.8+pool*.38)*fade;
+ outgoingLight += vec3(.84,.91,1.)*((tube*3.8+pool*.38)*fallbackReflection)*fade;
  #include <opaque_fragment>`,
     )
 }

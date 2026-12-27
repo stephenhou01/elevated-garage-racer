@@ -2,11 +2,13 @@ import type { Game } from '../sim/game'
 export class Engine {
   ctx?: AudioContext
   master?: GainNode
+  bus?: GainNode
   motor?: OscillatorNode
   gain?: GainNode
   noise?: GainNode
   filter?: BiquadFilterNode
   echo?: GainNode
+  wind?: GainNode
   muted = false
   last = ''
   gates = ['', '', '']
@@ -26,14 +28,31 @@ export class Engine {
     this.master = c.createGain()
     this.master.connect(c.destination)
     this.echo = c.createGain()
-    const delay = c.createDelay()
-    delay.delayTime.value = 0.112
-    this.master.connect(delay).connect(this.echo).connect(c.destination)
+    this.echo.gain.value = 0
+    const convolver = c.createConvolver()
+    const impulse = c.createBuffer(
+      2,
+      Math.floor(c.sampleRate * 0.92),
+      c.sampleRate,
+    )
+    for (let ch = 0; ch < 2; ch++) {
+      const samples = impulse.getChannelData(ch)
+      for (let i = Math.floor(c.sampleRate * 0.018); i < samples.length; i++)
+        samples[i] =
+          (Math.random() * 2 - 1) * 0.054 * Math.exp((-7 * i) / samples.length)
+      for (const t of [0.012, 0.031, 0.058, 0.093])
+        samples[Math.floor(c.sampleRate * (t + 0.001 * ch))] =
+          0.72 * Math.exp(-12 * t)
+    }
+    convolver.buffer = impulse
+    this.bus = c.createGain()
+    this.bus.connect(this.master)
+    this.bus.connect(this.echo).connect(convolver).connect(this.master)
     this.motor = c.createOscillator()
     this.motor.type = 'triangle'
     this.gain = c.createGain()
     this.gain.gain.value = 0
-    this.motor.connect(this.gain).connect(this.master)
+    this.motor.connect(this.gain).connect(this.bus)
     this.motor.start()
     const b = c.createBuffer(1, c.sampleRate, c.sampleRate),
       data = b.getChannelData(0)
@@ -44,7 +63,14 @@ export class Engine {
     this.filter = c.createBiquadFilter()
     this.noise = c.createGain()
     this.noise.gain.value = 0
-    src.connect(this.filter).connect(this.noise).connect(this.master)
+    src.connect(this.filter).connect(this.noise).connect(this.bus)
+    this.wind = c.createGain()
+    this.wind.gain.value = 0
+    const air = c.createBiquadFilter()
+    air.type = 'bandpass'
+    air.frequency.value = 870
+    air.Q.value = 0.65
+    src.connect(air).connect(this.wind).connect(this.bus)
     src.start()
   }
   tone(
@@ -63,7 +89,7 @@ export class Engine {
     osc.frequency.exponentialRampToValueAtTime(end, t + d)
     gain.gain.value = vol
     gain.gain.exponentialRampToValueAtTime(0.0001, t + d)
-    osc.connect(gain).connect(this.master!)
+    osc.connect(gain).connect(this.bus!)
     osc.start()
     osc.stop(t + d)
   }
@@ -78,7 +104,12 @@ export class Engine {
       t,
       0.025,
     )
-    this.echo!.gain.value = g.p.y < 0 ? 0.26 : 0
+    this.echo!.gain.setTargetAtTime(g.p.y < 0 || e.riding ? 0.49 : 0, t, 0.07)
+    this.wind!.gain.setTargetAtTime(
+      g.actor.visible || g.p.y < 0 ? 0 : 0.075 * (v / 35) ** 2,
+      t,
+      0.14,
+    )
     this.motor!.frequency.setTargetAtTime(
       e.riding ? 54 + Math.abs(e.v) * 35 : 37 + v * 3 + car.throttle * 23,
       t,
@@ -93,6 +124,8 @@ export class Engine {
     this.filter!.frequency.value = g.p.y < 0 ? 1150 : 580
     if (e.state !== this.last) {
       if (e.state === 'SAG') {
+        for (const hz of [297, 603, 1221, 1876])
+          this.tone(hz, hz * 0.972, 0.84, 0.026)
         this.tone(720, 132, 0.17, 0.08, 'triangle')
         this.tone(108, 29, 0.86, 0.39)
       }

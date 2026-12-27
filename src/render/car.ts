@@ -8,7 +8,9 @@ import {
   flat,
   glow,
   lamp,
-  lit,
+  emitter,
+  shine,
+  canvas,
   mesh,
   red,
   shadow,
@@ -48,7 +50,10 @@ const glass = std(0x091522, 0.095, 0.5),
   trim = std(0x08090b, 0.36, 0.35),
   rubber = std(0x090b0e, 0.94),
   darkRed = std(0x480109, 0.2),
-  running = lit(0xff3a28)
+  running = emitter(0xff1809, 4.9)
+const trafficPaints = [
+  0xe5e6de, 0x9ba6b0, 0x102855, 0x323840, 0x09392e, 0x701625, 0xbda98a,
+]
 const wheel = new T.CylinderGeometry(0.34, 0.34, 0.22, 32),
   hub = new T.CylinderGeometry(0.238, 0.238, 0.23, 32)
 function loft(rows: number[][], detail: number) {
@@ -115,9 +120,14 @@ function reduced(body: T.Group, key: string, far: boolean) {
         o.updateMatrix()
         m.copy(o.matrix)
       }
-      const geo = o.geometry.index
-        ? o.geometry.toNonIndexed()
-        : o.geometry.clone()
+      const geo = o.geometry.clone()
+      if (!geo.index)
+        geo.setIndex(
+          Array.from(
+            { length: geo.getAttribute('position').count },
+            (_, j) => j,
+          ),
+        )
       geo.applyMatrix4(m)
       geo.deleteAttribute('uv')
       const count = geo.getAttribute('position').count,
@@ -131,13 +141,55 @@ function reduced(body: T.Group, key: string, far: boolean) {
   lodCache.set(key, res)
   return res.clone()
 }
+// Share a stripped exterior across close traffic. Keep interior, badges and
+// brake hardware out of the traffic draw list.
+let coupe: T.Group | undefined
+const waiting: ((source: T.Group) => void)[] = []
+function shareCoupe(root: T.Group) {
+  coupe = root.clone()
+  const shell = coupe.getObjectByName('main')
+  const modelRoot = coupe.getObjectByName('RootNode')
+  if (!shell || !modelRoot) {
+    coupe = undefined
+    return
+  }
+  for (const part of shell.children.slice()) {
+    if (
+      ![
+        'body',
+        'glass',
+        'leds',
+        'lights',
+        'lights_red',
+        'plastic_gray',
+        'metal',
+        'carbon_fibre_trim',
+        'carbon fibre',
+        'interior_dark',
+        'grills',
+        'trim',
+        'chrome',
+      ].includes(part.name)
+    )
+      shell.remove(part)
+  }
+  for (const child of modelRoot.children.slice()) {
+    if (child.name === 'steering_wheel') child.removeFromParent()
+    if (child.name.startsWith('wheel_')) {
+      for (const part of child.children.slice())
+        if (part.name !== 'tire' && !part.name.startsWith('rim_'))
+          child.remove(part)
+    }
+  }
+  for (const ready of waiting.splice(0)) ready(coupe)
+}
 const templates = new Map<number, T.Group>()
 export function makeCar(id: number, hero = false) {
   const type = id % 4,
     key = hero ? -1 : type
   const g = new T.Group(),
     paint = new T.MeshPhysicalMaterial({
-      color: paints[id % paints.length],
+      color: hero ? paints[0] : trafficPaints[id % trafficPaints.length],
       metalness: 0.65,
       roughness: 0.24,
       clearcoat: 0.99,
@@ -146,7 +198,7 @@ export function makeCar(id: number, hero = false) {
   let body = templates.get(key)
   if (!body) {
     body = new T.Group()
-    const h = type >= 2 ? 1.69 : 1.425,
+    const h = [1.32, 1.46, 1.65, 1.72][type],
       back = type === 3 ? -2.16 : type === 2 ? -2 : -1.78
     mesh(
       body,
@@ -162,7 +214,7 @@ export function makeCar(id: number, hero = false) {
           [2.32, 0.801, 0.235, 0.685],
           [2.36, 0.69, 0.32, 0.62],
         ],
-        hero ? 18 : 3,
+        hero ? 18 : 5,
       ),
       paint,
     )
@@ -177,7 +229,7 @@ export function makeCar(id: number, hero = false) {
           [0.31, 0.738, 0.835, h - 0.042],
           [1.18, 0.816, 0.82, 0.91],
         ],
-        hero ? 14 : 3,
+        hero ? 14 : 5,
       ),
       glass,
     )
@@ -190,11 +242,48 @@ export function makeCar(id: number, hero = false) {
           [0.15, 0.69, h - 0.064, h - 0.003],
           [0.416, 0.65, h - 0.087, h - 0.046],
         ],
-        hero ? 8 : 2,
+        hero ? 8 : 4,
       ),
       paint,
     )
+    // Rounded radiator opening, lower splitter and horizontal grille vanes.
+    mesh(
+      body,
+      new RoundedBoxGeometry(1.08, 0.295, 0.115, 2, 0.056),
+      trim,
+      0,
+      0.43,
+      2.322,
+    )
+    for (let j = 0; j < 4; j++)
+      box(body, steel, 0, 0.348 + j * 0.05, 2.383, 0.89, 0.008, 0.01)
+    mesh(
+      body,
+      new RoundedBoxGeometry(1.62, 0.061, 0.195, 2, 0.028),
+      trim,
+      0,
+      0.238,
+      2.23,
+    )
     for (const s of [-1, 1]) {
+      mesh(
+        body,
+        new RoundedBoxGeometry(0.53, 0.146, 0.125, 2, 0.058),
+        glass,
+        s * 0.564,
+        0.618,
+        2.289,
+      ).rotation.y = s * 0.19
+      for (let j = 0; j < 2; j++)
+        mesh(
+          body,
+          new T.SphereGeometry(0.053, 10, 6),
+          lamp,
+          s * (0.48 + j * 0.14),
+          0.598,
+          2.354 - j * 0.022,
+        )
+      box(body, steel, s * 0.802, 0.935, -0.08, 0.015, 0.019, 1.62)
       const pillar = (
         x: number,
         z: number,
@@ -315,12 +404,12 @@ export function makeCar(id: number, hero = false) {
     lod.addLevel(copy, 0)
     for (const d of [18, 47])
       lod.addLevel(
-        reduced(copy, [type, id % paints.length, d].join('-'), d > 40),
+        reduced(copy, [type, id % trafficPaints.length, d].join('-'), d > 40),
         d,
       )
     g.add(lod)
   }
-  const bar = lit(0xff1815)
+  const bar = emitter(0xff1815, 5)
   box(g, bar, 0, 0.807, -2.383, 1.58, 0.031, 0.018)
   const brake = box(g, red, 0, 1.347, -0.994, 0.478, 0.024, 0.016)
   for (const s of [-1, 1]) {
@@ -361,14 +450,39 @@ export function makeCar(id: number, hero = false) {
     box(door, glass, 0.064, 0.453, -0.5, 0.038, 0.336, 0.96).rotation.z = -0.31
     box(door, steel, -0.029, 0.144, -0.87, 0.03, 0.024, 0.145)
   }
+  const sprung = new T.Group()
   const reverse = new T.Group()
   reverse.name = 'reverse-lights'
   let tail: T.MeshStandardMaterial | undefined
   if (hero) {
     const fallback = new T.Group()
     fallback.add(...g.children.slice())
-    g.add(fallback, reverse)
-    const white = lit(0xf4fcff)
+    g.add(sprung)
+    sprung.add(fallback, reverse)
+    const white = emitter(0xf4fcff, 4)
+    const cone = shine.clone()
+    cone.map = canvas(128, 256, (c) => {
+      for (let row = 0; row < 256; row++) {
+        const t = row / 256,
+          radius = 12 + 52 * t
+        const fade = Math.sin(Math.PI * t) ** 0.85
+        const edge = c.createLinearGradient(64 - radius, row, 64 + radius, row)
+        edge.addColorStop(0, '#ffffff00')
+        edge.addColorStop(0.5, 'white')
+        edge.addColorStop(1, '#ffffff00')
+        c.globalAlpha = fade
+        c.fillStyle = edge
+        c.fillRect(0, row, 128, 1)
+      }
+    })
+    cone.opacity = 0.18
+    for (const side of [-1, 1])
+      flat(g, cone, side * 1, 0.026, 6.4, 4.25, 9).rotation.set(
+        -Math.PI / 2,
+        side * 0.09,
+        0,
+        'YXZ',
+      )
     for (const side of [-1, 1])
       box(reverse, white, side * 0.44, 0.58, -2.39, 0.16, 0.046, 0.025)
     paint.envMapIntensity = 0.83
@@ -395,6 +509,8 @@ export function makeCar(id: number, hero = false) {
         if (o.name === 'lights' || o.name === 'leds') o.material = white
         if (o.name === 'lights_red' || o.name === 'brakes') {
           tail ??= std(0x8a0202, 0.19, 0.24)
+          tail.emissiveIntensity = 5
+          tail.onBeforeCompile = white.onBeforeCompile
           o.material = tail
         }
       })
@@ -415,29 +531,75 @@ export function makeCar(id: number, hero = false) {
         for (const axle of [-1.5, 1.18])
           flat(g, shadow, 0.82 * side, 0.009, axle, 0.85, 1.3)
       }
-      box(g, trim, 0, 0.717, -2.242, 0.462, 0.137, 0.086)
-      sign(g, 'B4 · 076', 0, 0.717, -2.288, 0.44, 0.122, 0, '#101823')
+      box(sprung, trim, 0, 0.717, -2.242, 0.462, 0.137, 0.086)
+      sign(sprung, 'B4 · 076', 0, 0.717, -2.288, 0.44, 0.122, 0, '#101823')
       flat(g, shadow, 0, 0.013, 0, 3.9, 7.6)
       flat(g, shadow, 0, 0.017, 0, 2.85, 6.1)
-      g.add(root)
+      shareCoupe(root)
+      // Keep all four hubs on the road while the chassis pivots above them.
+      const hubs = root.clone(false)
+      for (const name of ['wheel_rr', 'wheel_rl', 'wheel_fr', 'wheel_fl']) {
+        const axle = root.getObjectByName(name)
+        if (axle) hubs.attach(axle)
+      }
+      g.add(hubs)
+      sprung.add(root)
     })
+  }
+  if (!hero && type === 1 && typeof document !== 'undefined') {
+    const ready = (source: T.Group) => {
+      const near = source.clone()
+      near.traverse((o) => {
+        if (!(o instanceof T.Mesh)) return
+        if (o.name === 'body') o.material = paint
+        if (o.name === 'lights_red') o.material = bar
+        if (o.name === 'grills') o.material = trim
+      })
+      const detailed = new T.Group()
+      detailed.add(near)
+      flat(detailed, shadow, 0, 0.012, 0, 3.8, 7.4)
+      flat(detailed, shadow, 0, 0.016, 0, 2.8, 6.2)
+      sign(
+        detailed,
+        'EG · ' + (137 + id * 7),
+        0,
+        0.717,
+        -2.288,
+        0.44,
+        0.122,
+        0,
+        '#101823',
+      )
+      const other = new T.Group()
+      other.add(...g.children.slice())
+      const levels = new T.LOD()
+      levels.addLevel(detailed, 0)
+      levels.addLevel(other, 17, 0.1)
+      levels.name = 'traffic-coupe'
+      g.add(levels)
+    }
+    if (coupe) ready(coupe)
+    else waiting.push(ready)
   }
   return {
     g,
     paint,
+    body: sprung,
     door,
     update(p: Pose, stopping: boolean, pitch = 0, reversing = false) {
       reverse.visible = reversing
       if (tail)
         tail.emissive.setRGB(
-          stopping ? 5 : 1.15,
-          stopping ? 0.09 : 0.008,
+          stopping ? 1.85 : 0.98,
+          stopping ? 0.023 : 0.002,
           0.005,
         )
       g.position.set(p.x, p.y + 0.015, p.z)
       g.rotation.set(-pitch, p.a, 0, 'YXZ')
       brake.visible = stopping
-      bar.color.setHex(stopping ? 0xff9b85 : 0xff2822)
+      bar.color
+        .setHex(stopping ? 0xff3322 : 0xff160c)
+        .multiplyScalar(stopping ? 8 : 4.9)
     },
   }
 }

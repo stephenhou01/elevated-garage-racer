@@ -35,10 +35,11 @@ body > div {
   pointer-events: none;
 }
 #vignette {
+  pointer-events: none;
   inset: 0;
   background:
-    linear-gradient(#08142638, transparent 19%, transparent 65%, #050b1680),
-    radial-gradient(ellipse, transparent 48%, #05091838);
+    linear-gradient(#08142638, transparent 19%, transparent 65%, #050b1652),
+    radial-gradient(ellipse, transparent 48%, #05091845);
 }
 .glass,
 button,

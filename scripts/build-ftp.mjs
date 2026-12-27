@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
-const version = process.argv[2] ?? '20261227-v2'
+const version = process.argv[2] ?? '20261227-v3'
 if (!/^\d{8}-v\d+(?:-\d+)?$/.test(version)) {
   throw new Error('Expected version YYYYMMDD-vN or YYYYMMDD-vN-N')
 }
