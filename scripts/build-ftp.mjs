@@ -36,6 +36,7 @@ async function collect(dir) {
       const bytes = await readFile(`${stage}/${path}`)
       files.push({
         path,
+        bytes: bytes.length,
         sha256: createHash('sha256').update(bytes).digest('hex'),
       })
     }
