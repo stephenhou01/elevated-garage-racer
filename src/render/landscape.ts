@@ -6,71 +6,25 @@ import {
   box,
   canvas,
   cement,
-  lit,
+  art,
   mesh,
   rand,
   range,
   rock,
   std,
 } from './materials'
+import { model } from './models'
 export function sky(indoor = false) {
-  const map = canvas(2048, 1024, (c) => {
-    const g = c.createLinearGradient(0, 0, 0, 1024)
-    for (const [y, col] of (indoor
-      ? [
-          [0, '#364355'],
-          [0.5, '#657382'],
-          [1, '#232932'],
-        ]
-      : [
-          [0, '#132f5c'],
-          [0.32, '#4974a0'],
-          [0.435, '#a7bed1'],
-          [0.485, '#ffcd9e'],
-          [0.51, '#ffc799'],
-          [0.55, '#646170'],
-          [1, '#151d27'],
-        ]) as [number, string][])
-      g.addColorStop(y, col)
-    c.fillStyle = g
-    c.fillRect(0, 0, 2048, 1024)
+  const map = canvas(1024, 512, (c) => {
+    const gradient = c.createLinearGradient(0, 0, 0, 512)
+    gradient.addColorStop(0, indoor ? '#364355' : '#4974a0')
+    gradient.addColorStop(0.5, indoor ? '#657382' : '#cee4fc')
+    gradient.addColorStop(1, indoor ? '#232932' : '#72765b')
+    c.fillStyle = gradient
+    c.fillRect(0, 0, 1024, 512)
     if (indoor) {
-      for (let i = 0; i < 18; i++) {
-        c.fillStyle = '#ffffff'
-        c.fillRect(i * 117, 145, 19, 245)
-      }
-      return
-    }
-    for (let i = 0; i < 280; i++) {
-      const x = rand() * 2048,
-        y = range(320, 485)
-      for (let k = 0; k < 18; k++) {
-        c.fillStyle = rand() > 0.4 ? '#ffdbb214' : '#fff1e50c'
-        c.beginPath()
-        c.ellipse(
-          x + range(-52, 52),
-          y + range(-4, 4),
-          range(6, 62),
-          range(0.6, 4),
-          -0.04,
-          0,
-          Math.PI * 2,
-        )
-        c.fill()
-      }
-    }
-    const sun = c.createRadialGradient(1476, 467, 0, 1476, 467, 164)
-    sun.addColorStop(0, '#ffffed')
-    sun.addColorStop(0.047, '#fffada')
-    sun.addColorStop(0.06, '#ffda97')
-    sun.addColorStop(0.26, '#ffaf5f77')
-    sun.addColorStop(1, '#ffc16500')
-    c.fillStyle = sun
-    c.fillRect(0, 0, 2048, 1024)
-    for (let i = 0; i < 190; i++) {
-      const h = rand() * 28
-      c.fillStyle = '#3e4858'
-      c.fillRect(rand() * 2048, 516 - h, rand() * 18, h + 15)
+      c.fillStyle = '#ffffff'
+      for (let i = 0; i < 18; i++) c.fillRect(i * 58, 72, 10, 123)
     }
   })
   map.mapping = T.EquirectangularReflectionMapping
@@ -78,44 +32,9 @@ export function sky(indoor = false) {
 }
 export const wind = { value: 0 }
 function trees(g: T.Group) {
-  const leaves = std(0xffffff, 0.88)
-  leaves.map = canvas(512, 512, (c) => {
-    function branch(x: number, y: number, a: number, l: number, n: number) {
-      const u = x + Math.sin(a) * l,
-        v = y - Math.cos(a) * l
-      c.strokeStyle =
-        n > 1
-          ? '#433e26'
-          : ['#456029', '#74933f', '#325439', '#859547', '#2b482d'][
-              Math.floor(rand() * 5)
-            ]
-      c.lineWidth = n * 0.78 + 1.4
-      c.beginPath()
-      c.moveTo(x, y)
-      c.lineTo(u, v)
-      c.stroke()
-      if (n > 0)
-        for (let i = -1; i <= 1; i++)
-          branch(u, v, a + i * range(0.38, 1.24), l * range(0.54, 0.8), n - 1)
-      else
-        for (let i = 0; i < 7; i++) {
-          c.fillStyle = c.strokeStyle
-          c.beginPath()
-          c.ellipse(
-            u + range(-9, 9),
-            v + range(-7, 7),
-            range(2, 6),
-            range(1, 3),
-            rand() * 3,
-            0,
-            7,
-          )
-          c.fill()
-        }
-    }
-    for (let j = 0; j < 7; j++)
-      branch(256, 497, (j - 3) * 0.24, range(98, 142), 5)
-  })
+  const leaves = std(0xa09776, 0.88)
+  leaves.map = art('bough')
+  leaves.map.repeat.x = 0.5
   leaves.onBeforeCompile = (shader) => {
     shader.uniforms.windTime = wind
     shader.vertexShader =
@@ -133,24 +52,29 @@ function trees(g: T.Group) {
   const trunks = [],
     crowns = []
   trunks.push(
-    new T.CylinderGeometry(0.073, 0.229, 9.5, 12).translate(0, 4.75, 0),
+    new T.CylinderGeometry(0.038, 0.154, 9.5, 12).translate(0, 4.75, 0),
   )
-  for (let i = 0; i < 25; i++) {
+  for (let i = 0; i < 34; i++) {
     const a = i * 2.4,
-      y = 3.9 + i * 0.229,
-      r = range(1.35, 2.48) * (1 - i * 0.019)
-    const o = new T.PlaneGeometry(r * 1.64, r * 1.76, 2, 2)
-    o.rotateX(0.85 + rand() * 0.5)
-      .translate(0, y + 0.55, r * 0.85)
+      y = 3.25 + i * 0.18,
+      r = range(1.05, 1.78) * (1 - i * 0.019)
+    const o = new T.PlaneGeometry(r * 1.3, r * 1.68, 2, 2)
+    o.rotateX(1.15 + rand() * 0.73)
+      .translate(0, y + 0.55, r * 0.68)
       .rotateY(a)
     crowns.push(o)
+    // Tilt a second spray off the branch so needles retain volume at eye level.
     crowns.push(
-      new T.PlaneGeometry(r * 1.55, r * 1.47)
-        .translate(0, y + 0.96, r * 0.86)
-        .rotateY(a + 0.28),
+      o
+        .clone()
+        .rotateY(-a)
+        .translate(0, -y, -r * 0.68)
+        .rotateX(-0.84)
+        .translate(0, y + 0.22, r * 0.62)
+        .rotateY(a + 0.07),
     )
     trunks.push(
-      new T.CylinderGeometry(0.021, 0.073, r * 1.16, 5)
+      new T.CylinderGeometry(0.009, 0.033, r * 1.16, 5)
         .rotateX(1.12)
         .translate(0, y + 0.22, r * 0.48)
         .rotateY(a),
@@ -160,17 +84,12 @@ function trees(g: T.Group) {
   for (let i = 0; i < 25; i++) {
     const z = -43 + i * 9.6
     locations.push(
-      [-6.45, 10.1, z, range(0.88, 1.24)],
-      [z + 4 > W.split ? 12 : 6.5, 0, z + 4, range(0.93, 1.04)],
+      [-6.65, 10.1, z, range(0.8, 1.08)],
+      [z + 4 > W.split ? 12 : 6.5, 0, z + 4, range(1.18, 1.42)],
     )
     for (let j = 0; j < 3; j++) {
-      const x = range(10, 40)
-      locations.push([
-        -x,
-        mountain(x, z) - 1,
-        z + rand() * 8,
-        range(0.73, 1.25),
-      ])
+      const x = range(14, 48)
+      locations.push([-x, mountain(x, z) - 1, z, range(0.73, 1.25)])
     }
   }
   for (let j = 0; j < 16; j++)
@@ -178,6 +97,9 @@ function trees(g: T.Group) {
       locations.push([48 + j * 9, 0, z + rand() * 2, range(0.68, 1.04)])
   for (const x of [15, 47])
     for (let z = 151; z < 188; z += 9) locations.push([x, 0, z, 1])
+  for (let z = -46; z < 176; z += 4.8)
+    for (let j = 0; j < 2; j++)
+      locations.push([range(12, 38), 0, z + rand() * 3, range(0.85, 1.55)])
   const dummy = new T.Object3D()
   const foliage = new T.InstancedMesh(
       mergeGeometries(crowns),
@@ -197,6 +119,31 @@ function trees(g: T.Group) {
       new T.Color().setHSL(range(0.17, 0.28), 0.19, range(0.43, 0.83)),
     )
   })
+  // Photographic outer sprays around the radial branches and bark core.
+  for (let i = 0; i < 3; i++) {
+    const mat = std(0xffffff, 0.96)
+    mat.map = art('fir' + (3 + i))
+    mat.alphaTest = 0.45
+    mat.side = T.DoubleSide
+    const geo = mergeGeometries(
+      [0, 1, 2].map((j) =>
+        new T.PlaneGeometry(4.15, 10.8, 2, 1)
+          .translate(0, 5.4, 0)
+          .rotateY((j * Math.PI) / 3),
+      ),
+    )
+    const trees = new T.InstancedMesh(
+      geo,
+      mat,
+      Math.ceil((locations.length - i) / 3),
+    )
+    for (let j = i; j < locations.length; j += 3) {
+      wood.getMatrixAt(j, dummy.matrix)
+      trees.setMatrixAt((j - i) / 3, dummy.matrix)
+    }
+    trees.castShadow = trees.receiveShadow = true
+    g.add(trees)
+  }
   for (const o of [foliage, wood]) {
     o.castShadow = o.receiveShadow = true
     g.add(o)
@@ -246,33 +193,28 @@ export function landscape(g: T.Group) {
     box(g, cement, -6.34, 10.36, z, 1.23, 0.14, 4)
   }
   const foliage = trees(g)
-  const towers = [0x485977, 0x687689, 0x5a6173, 0x7f838b].map((c) =>
-    std(c, 0.36, 0.46),
-  )
-  const windows = lit(0xffd594),
-    strips = std(0x354458, 0.26, 0.38)
-  for (let i = 0; i < 82; i++) {
-    const x = range(64, 232),
-      z = range(-120, 370),
-      w = range(8, 22),
-      h = range(13, 64)
-    if (z > 175 && z < 216 && x < 128) continue
-    box(g, towers[i % 4], x, h / 2, z, w, h, w)
-    box(g, strips, x, h, z, w * 0.75, 3, w * 0.75)
-    for (let j = 4; j < h; j += 3.45) {
-      box(g, strips, x, j, z, w + 0.15, 0.65, w + 0.15)
-      for (let k = 0; k < 2; k++)
-        box(
-          g,
-          windows,
-          x - w * 0.5 - 0.1,
-          j,
-          z + range(-0.42, 0.42) * w,
-          0.09,
-          0.47,
-          range(0.8, 3),
-        )
-    }
-  }
+  const outcrops = Array.from({ length: 185 }, (_, i) => {
+    const x = i % 3 ? range(8, 39) : range(8.7, 10),
+      z = range(-45, 193)
+    return new T.Matrix4().compose(
+      new T.Vector3(-x, mountain(x, z) - 0.85, z),
+      new T.Quaternion().setFromEuler(new T.Euler(0.15, rand() * 6, 0.12)),
+      new T.Vector3(17, 24, 17).multiplyScalar(range(0.65, 1.32)),
+    )
+  })
+  model('rock', (root) => {
+    const mat = rock.clone()
+    mat.vertexColors = false
+    root.updateMatrixWorld()
+    root.traverse((o) => {
+      if (!(o instanceof T.Mesh)) return
+      const rocks = new T.InstancedMesh(o.geometry, mat, outcrops.length)
+      outcrops.forEach((m, i) =>
+        rocks.setMatrixAt(i, m.multiply(o.matrixWorld)),
+      )
+      rocks.castShadow = rocks.receiveShadow = true
+      g.add(rocks)
+    })
+  })
   return foliage
 }

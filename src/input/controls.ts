@@ -65,6 +65,7 @@ export class Controls {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code))
     for (const ev of ['blur', 'orientationchange'])
       window.addEventListener(ev, this.clear)
+    screen.orientation?.addEventListener('change', this.clear)
     document.addEventListener('visibilitychange', this.clear)
     window.addEventListener('deviceorientation', (e) => {
       const angle = screen.orientation?.angle || 0

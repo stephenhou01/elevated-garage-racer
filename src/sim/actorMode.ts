@@ -1,4 +1,4 @@
-import { offset, dist, spawn, type Pose } from './worldLayout'
+import { offset, spawn, type Pose } from './worldLayout'
 export class Actor {
   mode: 'DRIVE' | 'EXITING' | 'WALK' | 'ENTERING' = 'DRIVE'
   p = { ...spawn }
@@ -6,26 +6,37 @@ export class Actor {
   get visible() {
     return this.mode !== 'DRIVE'
   }
-  seat(car: Pose) {
-    return offset(car, 0.48, -0.46)
+  exit(car: Pose, v: number, free: (p: Pose) => boolean) {
+    if (this.mode !== 'DRIVE') return ''
+    if (Math.abs(v) > 2.5) return '请先减速再下车'
+    for (const [f, s] of [
+      [0.48, -1.56],
+      [0.48, 1.56],
+      [-2.95, 0],
+      [2.95, 0],
+      [-1, -1.35],
+      [-1, 1.35],
+      [1, -1.35],
+      [1, 1.35],
+    ]) {
+      const p = offset(car, f, s)
+      if (!free(p)) continue
+      this.p = p
+      this.t = 0
+      this.mode = 'EXITING'
+      return ''
+    }
+    return '侧面空间不足'
   }
-  exit(car: Pose, v: number, parked: boolean, free: (p: Pose) => boolean) {
-    if (this.mode !== 'DRIVE' || Math.abs(v) * 3.6 >= 1.2 || !parked)
-      return '请先停稳'
-    const p = offset(this.seat(car), 0, -1.1)
-    if (!free(p)) return '侧面空间不足'
-    this.p = p
-    this.t = 0
-    this.mode = 'EXITING'
-    return ''
+  nearby(car: Pose) {
+    return (
+      Math.abs(this.p.y - car.y) <= 1.6 + 1e-9 &&
+      Math.hypot(this.p.x - car.x, this.p.z - car.z) <= 3.8 + 1e-9
+    )
   }
   enter(car: Pose, v: number) {
-    if (
-      this.mode !== 'WALK' ||
-      dist(this.p, this.seat(car)) > 2.2 ||
-      Math.abs(v) * 3.6 >= 0.4
-    )
-      return '请靠近驾驶座'
+    if (this.mode !== 'WALK' || !this.nearby(car) || Math.abs(v) * 3.6 >= 0.4)
+      return '请靠近车辆'
     this.mode = 'ENTERING'
     this.t = 0
     return ''

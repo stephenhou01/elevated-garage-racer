@@ -1,0 +1,92 @@
+[
+  {
+    "file": "art/alps.jpg",
+    "purpose": "全景天空与环境光",
+    "source": "项目提供 / Poly Haven / Alps Field",
+    "license": "CC0"
+  },
+  {
+    "file": "art/gt.glb",
+    "purpose": "玩家车",
+    "source": "项目提供 / 未注明",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/pilot.glb",
+    "purpose": "步行角色",
+    "source": "项目提供 / Blender",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/rock.glb",
+    "purpose": "岩簇",
+    "source": "项目提供 / 未注明",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/cliff.webp",
+    "purpose": "岩壁",
+    "source": "项目提供 / Lovart",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/tarmac.webp",
+    "purpose": "路面",
+    "source": "项目提供 / Lovart",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/cement.webp",
+    "purpose": "混凝土",
+    "source": "项目提供 / Lovart",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/floor.webp",
+    "purpose": "地库地坪",
+    "source": "项目提供 / Lovart",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/ground.webp",
+    "purpose": "地形",
+    "source": "项目提供 / Lovart",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/bark.webp",
+    "purpose": "树皮",
+    "source": "项目提供 / 未注明",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/bough.webp",
+    "purpose": "枝叶",
+    "source": "项目提供 / 未注明",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/fir3.webp",
+    "purpose": "冷杉",
+    "source": "项目提供 / 未注明",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/fir4.webp",
+    "purpose": "冷杉",
+    "source": "项目提供 / 未注明",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/fir5.webp",
+    "purpose": "冷杉",
+    "source": "项目提供 / 未注明",
+    "license": "未附许可文件"
+  },
+  {
+    "file": "art/rival.bin",
+    "purpose": "预留资源",
+    "source": "项目提供 / 未注明",
+    "license": "未附许可文件"
+  }
+]

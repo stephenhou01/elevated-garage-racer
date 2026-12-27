@@ -47,7 +47,8 @@ function overlaps(
       (Math.abs(Math.sin(a - b)) * x) / 2 + (Math.abs(Math.cos(a - b)) * z) / 2
     if (
       Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) >=
-      span(q.a, w, l) + (foot ? 0.28 : span(p.a, carSize.width, carSize.length))
+      span(q.a, w, l) +
+        (foot ? 0.28 : span(p.a, carSize.width - 0.34, carSize.length))
     )
       return false
   }
@@ -82,9 +83,9 @@ export class Game {
     this.message = s
     this.timer = 1.6
   }
-  free(p: Pose, foot: boolean) {
+  free(p: Pose, foot: boolean, maxRise = 0.2) {
     if (!Number.isFinite(p.y)) return false
-    if (Math.abs(p.y - this.p.y) > 0.2) return false
+    if (Math.abs(p.y - this.p.y) > maxRise) return false
     if (!foot && stairs(p)) return false
     if (p.y === 0) {
       for (const x of [15, 47])
@@ -100,7 +101,17 @@ export class Game {
     const box = (x: number, z: number, w: number, d: number) =>
       overlaps(p, { x, z, a: 0, y: p.y }, foot, w, d)
     if (foot && overlaps(p, this.car.p, true)) return false
-    if (this.traffic.cars.some((c) => overlaps(p, c.p, foot))) return false
+    for (const { p: q } of this.traffic.cars) {
+      if (!overlaps(p, q, foot)) continue
+      // Moving traffic may enter the player footprint between steps. Allow escape.
+      const old = this.car.p
+      if (
+        foot ||
+        !overlaps(old, q, false) ||
+        Math.hypot(p.x - q.x, p.z - q.z) <= Math.hypot(old.x - q.x, old.z - q.z)
+      )
+        return false
+    }
     if (
       p.y < 0 &&
       (parked.some((q) => overlaps(p, q, foot)) ||
@@ -148,15 +159,15 @@ export class Game {
             const q = offset(p, f),
               dr = Math.hypot(q.x - c.x, q.z - c.z) - W.r
             if (Math.abs(q.x - c.x) < 7.7 && (q.z - c.z) * c.sign < 0) continue
-            if (Math.abs(Math.abs(dr) - W.spiral / 2) < (foot ? 0.28 : 0.93))
+            if (Math.abs(Math.abs(dr) - W.spiral / 2) < (foot ? 0.28 : 0.76))
               return false
           }
         }
       }
     }
-    for (const f of foot ? [0] : [-2, 2])
+    for (const f of foot ? [0, -0.28, 0.28] : [-1.92, 1.92])
       for (const s of [-1, 1]) {
-        const q = offset(p, f, s * (foot ? 0.28 : 0.925))
+        const q = offset(p, f, s * (foot ? 0.28 : 0.76))
         if (
           !Number.isFinite(surface(q, foot)) &&
           !(foot && Math.abs(p.z - 157.3) < 0.61 && p.x > 16 && p.x < 24)
@@ -165,18 +176,20 @@ export class Game {
       }
     return true
   }
-  interact(hand = false) {
+  interact() {
+    if (this.paused) return
     const { car: c, actor: a, lift: e } = this
     if (a.mode === 'DRIVE') {
-      const err = a.exit(c.p, c.v, hand || Math.abs(c.v) < 0.01, (p) =>
-        this.free({ ...p, y: surface(p, true) }, true),
+      const err = a.exit(c.p, c.v, (p) =>
+        this.free({ ...p, y: surface(p, true) }, true, 0.42),
       )
       if (err) this.notify(err)
       else {
         this.timer = 0
         this.message = ''
         this.stuck = 0
-        c.v = 0
+        c.v = c.throttle = c.steering = 0
+        c.brake = false
         a.p.y = surface(a.p, true)
       }
     } else if (a.mode === 'WALK' && !e.riding) {
@@ -191,6 +204,10 @@ export class Game {
       } else {
         const err = a.enter(c.p, c.v)
         if (err) this.notify(err)
+        else {
+          this.timer = 0
+          this.message = ''
+        }
       }
     }
   }
@@ -248,6 +265,7 @@ export class Game {
     turn = 0,
     hand = false,
     rudder = { x: 0, y: 0 },
+    reverse = false,
   ) {
     if (this.paused) return
     this.time += dt
@@ -314,8 +332,21 @@ export class Game {
       this.countBlocked(dt)
       return
     }
-    const aim =
-      guide(old) ?? guide(old, returnRoute) ?? guide(old, bridgeReturn)
+    // Hold a straight passing line instead of steering back into the overtaken car.
+    const passing =
+      old.y === W.deck &&
+      old.z < W.split - 8 &&
+      Math.cos(old.a) > 0.9 &&
+      this.traffic.cars.some(
+        ({ p }) =>
+          p.y === old.y &&
+          Math.abs(old.z - p.z) < 8 &&
+          Math.abs(old.x - p.x) > 1.35 &&
+          Math.abs(old.x - p.x) < 2.4,
+      )
+    const aim = passing
+      ? 0
+      : (guide(old) ?? guide(old, returnRoute) ?? guide(old, bridgeReturn))
     c.step(
       dt,
       gas,
@@ -328,9 +359,9 @@ export class Game {
       },
       (p) => Number.isFinite(surface(p)) && this.free(p, false),
       aim,
+      reverse,
     )
-    // A collision rebounds briefly. Count its stationary recovery frame,
-    // but never accumulate separate impacts or time spent in a queue.
+
     if (
       !gas ||
       hand ||

@@ -16,9 +16,33 @@ import {
   std,
   steel,
 } from './materials'
+import { model } from './models'
 import type { Pose } from '../sim/worldLayout'
+// The supplied mesh combines its exterior emblems with mirrors and exhaust trim.
+function removeBadges(geometry: T.BufferGeometry, world: T.Matrix4) {
+  const position = geometry.getAttribute('position')
+  const point = new T.Vector3()
+  const index = geometry.index
+  const keep: number[] = []
+  for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+    const a = index ? index.getX(i) : i
+    point.fromBufferAttribute(position, a).applyMatrix4(world)
+    if (
+      Math.abs(point.x) < 0.2 &&
+      ((point.z < -1.45 && point.y > 0.53) ||
+        (point.z > 1.95 && point.y > 0.29))
+    )
+      continue
+    keep.push(
+      a,
+      index ? index.getX(i + 1) : i + 1,
+      index ? index.getX(i + 2) : i + 2,
+    )
+  }
+  geometry.setIndex(keep)
+}
 export const paints = [
-  0x144743, 0x485565, 0xd5dcde, 0xa51d22, 0x234fa1, 0xd19739, 0x202326,
+  0xc70804, 0x485565, 0xd5dcde, 0xa51d22, 0x234fa1, 0xd19739, 0x202326,
 ]
 const glass = std(0x091522, 0.095, 0.5),
   trim = std(0x08090b, 0.36, 0.35),
@@ -337,11 +361,79 @@ export function makeCar(id: number, hero = false) {
     box(door, glass, 0.064, 0.453, -0.5, 0.038, 0.336, 0.96).rotation.z = -0.31
     box(door, steel, -0.029, 0.144, -0.87, 0.03, 0.024, 0.145)
   }
+  const reverse = new T.Group()
+  reverse.name = 'reverse-lights'
+  let tail: T.MeshStandardMaterial | undefined
+  if (hero) {
+    const fallback = new T.Group()
+    fallback.add(...g.children.slice())
+    g.add(fallback, reverse)
+    const white = lit(0xf4fcff)
+    for (const side of [-1, 1])
+      box(reverse, white, side * 0.44, 0.58, -2.39, 0.16, 0.046, 0.025)
+    paint.envMapIntensity = 0.83
+    paint.metalness = 0.56
+    paint.roughness = 0.23
+    model('gt', (root) => {
+      root.traverse((o) => {
+        if (!(o instanceof T.Mesh)) return
+        if (o.name === 'body') o.material = paint
+        if (o.name === 'yellow_trim') o.visible = false
+        if (o.name === 'glass') {
+          o.material = glass.clone()
+          o.material.transparent = true
+          o.material.opacity = 0.53
+        }
+        if (o.name === 'chrome') removeBadges(o.geometry, o.matrixWorld)
+        if (
+          o.material.name === 'metal_gray' ||
+          o.material.name === 'metal_chrome'
+        )
+          o.material = steel
+        if (o.name === 'steering_centre' || o.name.startsWith('centre'))
+          o.material = trim
+        if (o.name === 'lights' || o.name === 'leds') o.material = white
+        if (o.name === 'lights_red' || o.name === 'brakes') {
+          tail ??= std(0x8a0202, 0.19, 0.24)
+          o.material = tail
+        }
+      })
+      fallback.visible = false
+      reverse.clear()
+      const rearGlow = glow.clone()
+      rearGlow.opacity = 0.32
+      for (const side of [-1, 1]) {
+        mesh(
+          reverse,
+          new T.SphereGeometry(0.039, 16, 10),
+          white,
+          side * 0.773,
+          0.89,
+          -2.145,
+        )
+        flat(g, rearGlow, side * 0.76, 0.015, -2.13, 0.45, 0.8)
+        for (const axle of [-1.5, 1.18])
+          flat(g, shadow, 0.82 * side, 0.009, axle, 0.85, 1.3)
+      }
+      box(g, trim, 0, 0.717, -2.242, 0.462, 0.137, 0.086)
+      sign(g, 'B4 · 076', 0, 0.717, -2.288, 0.44, 0.122, 0, '#101823')
+      flat(g, shadow, 0, 0.013, 0, 3.9, 7.6)
+      flat(g, shadow, 0, 0.017, 0, 2.85, 6.1)
+      g.add(root)
+    })
+  }
   return {
     g,
     paint,
     door,
-    update(p: Pose, stopping: boolean, pitch = 0) {
+    update(p: Pose, stopping: boolean, pitch = 0, reversing = false) {
+      reverse.visible = reversing
+      if (tail)
+        tail.emissive.setRGB(
+          stopping ? 5 : 1.15,
+          stopping ? 0.09 : 0.008,
+          0.005,
+        )
       g.position.set(p.x, p.y + 0.015, p.z)
       g.rotation.set(-pitch, p.a, 0, 'YXZ')
       brake.visible = stopping

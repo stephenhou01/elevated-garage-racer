@@ -41,7 +41,7 @@ it('discards the failed exit notice on successful exit', () => {
   const g = new Game()
   g.car.v = 4
   g.interact()
-  expect(g.message).toBe('请先停稳')
+  expect(g.message).toBe('请先减速再下车')
   g.car.v = 0
   g.interact()
   expect(g.actor.mode).toBe('EXITING')

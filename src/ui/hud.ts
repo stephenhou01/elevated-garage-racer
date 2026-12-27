@@ -43,13 +43,13 @@ export function setup() {
  <div id="notice" class="glass" hidden></div>
  <div id="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 驾驶</span><span><kbd>空格</kbd> 手刹</span><span><kbd>E</kbd> 下车</span><span><kbd>C</kbd> 镜头</span></div>
  <div id="touch"><div id="steer" data-touch-direct="true" aria-label="方向舵" role="group"><span></span></div>
- <div id="drive"><button data-touch-direct="true" data-key="KeyS">刹车</button><button data-touch-direct="true" data-key="KeyW">${icon('pedal')}油门</button></div>
- <button data-touch-direct="true" data-key="Space">手刹</button><button data-key="KeyE">下车</button><div id="rotate">横屏驾驶更稳</div></div>
+ <div id="drive"><button data-touch-direct="true" data-key="Reverse" id="btn-reverse">倒车</button><button data-touch-direct="true" data-key="Brake">刹车</button><button data-touch-direct="true" data-key="KeyW">${icon('pedal')}油门</button></div>
+ <button data-touch-direct="true" data-key="Space">手刹</button><button id="btn-door" data-key="KeyE">下车</button><div id="rotate">横屏驾驶更稳</div></div>
  <div id="pause-panel" role="dialog" aria-labelledby="pause-title" hidden><section class="glass"><small>高架地库　 /　 开到 B4</small><h2 id="pause-title">已暂停</h2>
  <div data-touch-scroll="true"><label>画质<select id="quality"><option value="-1">自动</option><option value="0">流畅</option><option value="1">均衡</option><option value="2">精细</option></select></label>
- <label>车漆<select id="paint"><option>墨绿</option><option>石墨灰</option><option>珍珠白</option><option>酒红</option><option>深蓝</option><option>琥珀金</option></select></label>
+ <label>车漆<select id="paint"><option>竞速红</option><option>石墨灰</option><option>珍珠白</option><option>酒红</option><option>深蓝</option><option>琥珀金</option></select></label>
  <label>显示小地图<input type="checkbox" id="showmap" checked></label><label>陀螺仪转向<input type="checkbox" id="gyro"></label><label>减弱动态效果<input type="checkbox" id="reduce"></label>
- <p>W / S 前进、刹车或倒车　 A / D 转向<br>停稳按 E 上下车或乘梯　 M 小地图<br>松开方向键沿引导路线转弯，入弯请减速</p></div>
+ <p>W / S 前进、刹车或倒车　 A / D 转向<br>低速按 E / F 上下车或乘梯　 M 小地图<br>松开方向键沿引导路线转弯，入弯请减速</p></div>
  <footer><button data-key="KeyR">${icon('reset')} 重置</button><button id="btn-resume" data-key="Escape">继续驾驶</button></footer></section></div>`,
   )
 }
@@ -195,12 +195,12 @@ export function hud(g: Game) {
           : '按 E 直达 B4'
         : '按 E 呼叫电梯'
       : walking
-        ? Math.hypot(p.x - car.p.x, p.z - car.p.z) < 2.7
+        ? a.nearby(car.p)
           ? '按 E 上车'
           : ''
         : g.gates.some((o) => o.senses(p))
           ? '闸机开启'
-          : g.time > 1 && g.time < 4
+          : g.label === '高架' && g.time > 1 && g.time < 4
             ? 'WASD 或屏幕踏板驾驶 · 靠近地库入口'
             : ''
   el('notice').textContent = g.timer > 0 ? g.message : hint
@@ -213,14 +213,21 @@ export function hud(g: Game) {
   const pedal = document.querySelector('[data-key="KeyW"]')!
   if (pedal.textContent !== (walking ? '前进' : '油门')) {
     pedal.innerHTML = walking ? '前进' : icon('pedal') + '油门'
-    document.querySelector('[data-key="KeyS"]')!.textContent = walking
+    document.querySelector('[data-key="Brake"]')!.textContent = walking
       ? '后退'
       : '刹车'
   }
-  document.querySelector('[data-key="KeyE"]')!.textContent = near
-    ? '乘梯'
-    : walking
-      ? '上车'
-      : '下车'
+  el('btn-reverse').hidden = walking
+  document.querySelector<HTMLElement>('[data-key="Space"]')!.hidden = walking
+  el('btn-door').textContent =
+    a.mode === 'EXITING'
+      ? '下车中'
+      : a.mode === 'ENTERING'
+        ? '上车中'
+        : near
+          ? '乘梯'
+          : walking
+            ? '上车'
+            : '下车'
   if (!el('map').hidden) map(g)
 }

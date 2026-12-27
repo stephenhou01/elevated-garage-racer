@@ -10,6 +10,7 @@ export function canvas(
   h: number,
   draw: (c: CanvasRenderingContext2D) => void,
 ) {
+  if (typeof document === 'undefined') return new T.Texture()
   const el = document.createElement('canvas')
   el.width = w
   el.height = h
@@ -23,90 +24,27 @@ export const std = (color: number, roughness = 0.7, metalness = 0) =>
   new T.MeshStandardMaterial({ color, roughness, metalness })
 export const lit = (color: number) =>
   new T.MeshBasicMaterial({ color, toneMapped: false })
-function texture(
-  kind: string,
-  color: number,
-  rough: number,
-  bump: number,
-  rx = 1,
-  ry = 1,
-) {
-  const n = 1024
-  const map = canvas(n, n, (c) => {
-    c.fillStyle = '#999'
-    c.fillRect(0, 0, n, n)
-    for (let d = 4; d <= 512; d *= 2) {
-      const el = document.createElement('canvas')
-      el.width = d
-      el.height = kind === 'rock' ? d * 2 : kind === 'bark' ? d / 4 : d
-      const a = el.getContext('2d')!,
-        pixels = a.createImageData(el.width, el.height)
-      for (let i = 0; i < pixels.data.length; i += 4) {
-        pixels.data.fill(rand() * 255, i, i + 3)
-        pixels.data[i + 3] = 255
-      }
-      a.putImageData(pixels, 0, 0)
-      c.globalAlpha = kind === 'rock' || kind === 'bark' ? 0.37 : 0.14
-      c.drawImage(el, 0, 0, n, n)
-    }
-    c.globalAlpha = 1
-    if (kind === 'rock' || kind === 'bark') {
-      if (kind === 'bark') {
-        c.translate(n, 0)
-        c.rotate(Math.PI / 2)
-      }
-      for (let y = 0; y < n; y += range(24, 94)) {
-        c.fillStyle = rand() > 0.5 ? '#f5c68d33' : '#26252844'
-        c.fillRect(0, y, n, 55)
-        for (let i = 0; i < 90; i++) {
-          c.strokeStyle = rand() > 0.5 ? '#201b1980' : '#fff3dd55'
-          c.lineWidth = range(0.5, 5)
-          const x = rand() * n,
-            v = y + Math.pow(rand(), 4) * 55
-          c.beginPath()
-          c.moveTo(x, v)
-          c.lineTo(x + range(6, 200), v + range(-6, 5))
-          c.stroke()
-        }
-        for (let i = 0; i < 9; i++) {
-          c.fillStyle = '#16151469'
-          c.fillRect(rand() * n, y, range(1, 6), rand() * 68)
-        }
-      }
-    }
-    if (kind === 'cement') {
-      for (let x = 0; x < n; x += 256) {
-        c.fillStyle = '#2225'
-        c.fillRect(x, 0, 2, n)
-        for (let y = 32; y < n; y += 128) {
-          c.fillRect(x + 28, y, 7, 7)
-          c.fillRect(x + 226, y, 7, 7)
-        }
-      }
-      for (let i = 0; i < 200; i++)
-        c.fillRect(rand() * n, 0, range(1, 10), rand() * 180)
-    }
-    const pixels = c.getImageData(0, 0, n, n),
-      data = pixels.data
-    for (let i = 0; i < data.length; i += 4) {
-      const v = (rand() - 0.5) * (kind === 'road' ? 102 : 36)
-      for (let j = 0; j < 3; j++) data[i + j] += v
-    }
-    c.putImageData(pixels, 0, 0)
-  })
+const loader = new T.TextureLoader()
+export function art(name: string) {
+  if (typeof document === 'undefined') return new T.Texture()
+  const map = loader.load('./art/' + name + '.webp')
+  map.colorSpace = T.SRGBColorSpace
   map.wrapS = map.wrapT = T.RepeatWrapping
-  map.repeat.set(rx, ry)
+  map.anisotropy = 4
+  return map
+}
+function texture(name: string, color: number, rough: number, bump: number) {
   const m = std(color, rough)
-  m.map = map
-  m.bumpMap = map
+  m.map = m.bumpMap = art(name)
   m.bumpScale = bump
   return m
 }
-export const road = texture('road', 0x9198a2, 0.79, 0.015),
-  cement = texture('cement', 0xd3d5d7, 0.83, 0.03),
-  rock = texture('rock', 0xf3e7d4, 0.88, 0.21),
-  bark = texture('bark', 0x896644, 0.9, 0.12),
-  epoxy = texture('epoxy', 0xabb6bd, 0.31, 0.006)
+export const road = texture('tarmac', 0xe1e3e7, 0.8, 0.014),
+  cement = texture('cement', 0xdcdfe1, 0.84, 0.025),
+  rock = texture('cliff', 0xe1dfda, 0.89, 0.18),
+  bark = texture('bark', 0xddd3c6, 0.91, 0.09),
+  ground = texture('ground', 0x99b584, 0.95, 0.035),
+  epoxy = texture('floor', 0xa7b2bf, 0.3, 0.005)
 export const steel = std(0xbcc5ce, 0.32, 0.78),
   black = std(0x10151e),
   white = std(0xe9eae4, 0.43),
@@ -312,9 +250,9 @@ epoxy.onBeforeCompile = (shader) => {
  vec2 lampXZ = floorPoint.xz+ray.xz*(2.97/max(0.2,-ray.y));
  vec2 delta = abs(mod(lampXZ*vec2(1.,-1.)-vec2(1.,106.)+vec2(5.,2.1),vec2(10.,4.2))-vec2(5.,2.1));
  float fade = step(ray.y,0.)*smoothstep(0.,12.,length(ray))*exp(-length(ray)*0.05);
- float tube = exp(-pow(delta.x/1.16,4.)-pow(delta.y/.26,2.));
+ float tube = exp(-pow(delta.x/1.16,4.)-pow(delta.y/.105,2.));
  float pool = exp(-dot(delta,delta)*.46);
- outgoingLight += vec3(.84,.91,1.)*(tube*1.8+pool*.55)*fade;
+ outgoingLight += vec3(.84,.91,1.)*(tube*3.8+pool*.38)*fade;
  #include <opaque_fragment>`,
     )
 }

@@ -157,7 +157,11 @@ export class Traffic {
         if (
           f > 0 &&
           lateral <
-            (same || !cross || Math.cos(p.a - q.a) < -0.95 ? 1.86 : 3.23) &&
+            (same || !cross || Math.cos(p.a - q.a) < -0.95
+              ? q === players[0]
+                ? 1.68
+                : 1.86
+              : 3.23) &&
           (!cross || same || s < -W.stop || players.includes(q))
         )
           gap = Math.min(gap, f - (same ? 7.4 : 4.1))
@@ -211,7 +215,8 @@ export class Traffic {
         dz = q.z - p.z
       if (
         Math.abs(q.y - p.y) < 1.5 &&
-        Math.abs(dx * Math.cos(p.a) - dz * Math.sin(p.a)) < 2 &&
+        Math.abs(dx * Math.cos(p.a) - dz * Math.sin(p.a)) <
+          (q === players[0] ? 1.68 : 2) &&
         dx * Math.sin(p.a) + dz * Math.cos(p.a) > 0
       )
         gap = Math.min(gap, Math.hypot(dx, dz) - 6)

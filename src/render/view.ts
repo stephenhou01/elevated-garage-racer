@@ -1,9 +1,10 @@
 import * as T from 'three'
+import { pilot } from './models'
 import { Game } from '../sim/game'
 import { shafts, offset, clamp, W, dist } from '../sim/worldLayout'
 import { makeCar } from './car'
 import { outside, garage, mechanisms } from './world'
-import { box, mesh, std, black } from './materials'
+import { box, mesh, std, black, canvas } from './materials'
 import { sky, wind } from './landscape'
 import { CameraObstacles } from './cameraObstacles'
 export class View {
@@ -18,7 +19,7 @@ export class View {
   traffic: ReturnType<typeof makeCar>[] = []
   outside = new T.Group()
   levels: T.Group[] = []
-  sun = new T.DirectionalLight(0xffdbac, 3.4)
+  sun = new T.DirectionalLight(0xfff2dc, 3.4)
   mode = 0
   orbit = 0
   quality = 2
@@ -27,6 +28,7 @@ export class View {
   fast = 0
   exposure = 0
   avatar = new T.Group()
+  stride: (phase: number, dt: number) => void
   legs: T.Mesh[] = []
   dark = new T.Color(0x273543)
   sky: T.Texture
@@ -46,9 +48,27 @@ export class View {
     this.day = pm.fromEquirectangular(this.sky).texture
     this.night = pm.fromEquirectangular(sky(true)).texture
     pm.dispose()
+    new T.TextureLoader().load('./art/alps.jpg', (map) => {
+      map.colorSpace = T.SRGBColorSpace
+      map.mapping = T.EquirectangularReflectionMapping
+      const bake = new T.PMREMGenerator(r)
+      // Keep the detailed panorama for the background, but limit IBL to 256px cube faces.
+      const env = canvas(1024, 512, (c) =>
+        c.drawImage(map.image, 0, 0, 1024, 512),
+      )
+      env.mapping = T.EquirectangularReflectionMapping
+      const day = bake.fromEquirectangular(env).texture
+      env.dispose()
+      bake.dispose()
+      this.sky.dispose()
+      this.day.dispose()
+      this.sky = map
+      this.day = day
+      s.backgroundRotation.y = s.environmentRotation.y = 0.45
+    })
     s.background = this.sky
     s.environment = this.day
-    s.fog = new T.FogExp2(0xf6cba8, 0.0016)
+    s.fog = new T.FogExp2(0xbacfe3, 0.0016)
     sun.castShadow = true
     sun.shadow.mapSize.setScalar(2048)
     sun.shadow.normalBias = 0.027
@@ -64,7 +84,7 @@ export class View {
     s.add(
       sun,
       sun.target,
-      new T.HemisphereLight(0xe3edff, 0x978575, 1.03),
+      new T.HemisphereLight(0xe3edff, 0x978575, 1.29),
       this.hero.g,
       this.outside,
       this.avatar,
@@ -114,6 +134,7 @@ export class View {
       0,
       1.59,
     )
+    this.stride = pilot(this.avatar)
     this.resize()
     window.addEventListener('resize', () => this.resize())
   }
@@ -159,23 +180,24 @@ export class View {
     const night = p.y < -1.4 || e.riding
     s.background = p.y < -3 ? this.dark : this.sky
     s.environment = night ? this.night : this.day
-    s.environmentIntensity = night ? 0.7 : 1.25
-    r.toneMappingExposure = 1 + this.exposure * 0.08
-    sun.intensity = 3.7 - 3.55 * this.exposure
-    sun.position.set(p.x + 54, p.y + 36, p.z + 58)
+    s.environmentIntensity = night ? 0.68 : 1.08
+    r.toneMappingExposure = 1.04 + this.exposure * 0.04
+    sun.intensity = 3.25 - 3.13 * this.exposure
+    sun.position.set(p.x + 54, p.y + 61, p.z - 24)
     sun.target.position.set(p.x, p.y, p.z + 13)
     const fog = s.fog as T.FogExp2
     fog.density = 0.0016 + 0.0104 * under
-    fog.color.set(night ? 0x506073 : 0xf6cba8)
+    fog.color.set(night ? 0x506073 : 0xbacfe3)
     this.outside.visible = p.y > -3.7
     sun.castShadow = !night && this.quality > 0
     this.levels.forEach(
       (o, i) =>
         (o.visible =
-          Math.abs(i + 1 + p.y / W.level) < 1.15 || (!i && p.z < 178)),
+          Math.abs(i + 1 + p.y / W.level) < 1.15 ||
+          (!i && p.y <= 0 && p.z < 178 && p.z > 90)),
     )
     this.mechanisms()
-    this.hero.update(car.p, car.brake, car.pitch)
+    this.hero.update(car.p, car.brake, car.pitch, car.v < -0.01)
     this.hero.door.rotation.y =
       actor.mode === 'EXITING' || actor.mode === 'ENTERING'
         ? Math.sin(
@@ -195,17 +217,18 @@ export class View {
     this.legs.forEach(
       (leg, i) => (leg.rotation.x = 0.53 * Math.sin(g.walk) * (i ? 1 : -1)),
     )
+    this.stride(g.walk, dt)
     const shake = g.lift.reduced
       ? 0
       : Math.sin(g.time * 54) *
-        (car.hit * 0.23 + car.bump * 0.025 * Math.abs(car.v))
-    let back = [6.4, -1.19, 0.15, 9.1][this.mode],
-      h = [2.3, 1.12, 1.19, 3.62][this.mode]
+        (car.hit * 0.055 + car.bump * 0.025 * Math.abs(car.v))
+    let back = [6.05, -1.19, 0.15, 9.1][this.mode],
+      h = [2.12, 1.12, 1.19, 3.62][this.mode]
     if (actor.visible) {
       const close =
         this.mode === 1 || Math.hypot(p.x - W.lift.x, p.z - W.lift.z) < 1.9
-      back = close ? 0 : 3.2
-      h = close ? 1.58 : 2
+      back = close ? 0 : 5.2
+      h = close ? 1.58 : 2.06
       this.avatar.visible = !close && !e.riding
     }
     if (night) h = Math.min(h, 2.27)
@@ -227,7 +250,9 @@ export class View {
     c.position.set(q.x, p.y + h - back * Math.sin(pitch) + shake, -q.z)
     c.lookAt(
       look.x,
-      p.y + (actor.visible ? 1 : 0) + 8 * Math.sin(pitch),
+      p.y +
+        (actor.visible ? (back ? -0.32 : 1.58) : night ? 0 : 0.82) +
+        8 * Math.sin(pitch),
       -look.z,
     )
     if (e.riding) {

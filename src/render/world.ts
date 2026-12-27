@@ -18,6 +18,7 @@ import {
 import { bottom, exitTop } from '../sim/roads'
 import {
   batch,
+  ground,
   black,
   box,
   cement,
@@ -94,7 +95,7 @@ function rails(g: T.Group, path: Pose[], width: number, inside = false) {
 }
 export function outside(g: T.Group, obstacles: CameraObstacles) {
   const foliage = landscape(g)
-  slab(g, road, 134, -0.22, 60, 180, 275)
+  slab(g, ground, 134, -0.22, 60, 180, 275)
   const apron = W.apron
   slab(
     g,
@@ -105,7 +106,7 @@ export function outside(g: T.Group, obstacles: CameraObstacles) {
     apron.width,
     apron.end - landing.z,
   )
-  slab(g, road, 40, -0.28, 285, 530, 240)
+  slab(g, ground, 40, -0.28, 285, 530, 240)
   const H = W.deck,
     mid = (W.split + W.start) / 2,
     len = W.split - W.start
@@ -245,7 +246,7 @@ function floorSlab(g: T.Group, y: number, n: number, roof = false) {
   s.lineTo(b.x + b.w, b.z + b.d)
   s.lineTo(b.x, b.z + b.d)
   s.closePath()
-  if (!roof)
+  if (!roof || n > 1)
     for (const c of shafts) {
       const hole = new T.Path()
       hole.absarc(c.x, c.z, W.r + W.spiral / 2, 0, tau, true)
@@ -261,7 +262,7 @@ function floorSlab(g: T.Group, y: number, n: number, roof = false) {
     s.holes.push(hole)
   }
   cut(W.stair.x - 22 * W.stair.run, 156.7, 22 * W.stair.run, 1.199)
-  if (roof) {
+  if (roof && n === 1) {
     cut(W.entry - W.ramp / 2, bottom, W.ramp, 29.99)
     cut(W.exit - W.ramp / 2, exitTop - W.length, W.ramp, 21.99)
   }
@@ -298,7 +299,7 @@ export function garage(g: T.Group, n: number, obstacles: CameraObstacles) {
     m = std(colors[n], 0.42),
     bg = '#' + colors[n].toString(16).padStart(6, '0')
   floorSlab(g, y, n)
-  if (n === 1) floorSlab(g, y + W.height, n, true)
+  floorSlab(g, y + W.height, n, true)
   for (const s of [-1, 1]) {
     if (n === 1 && s === 1) {
       for (const [left, right] of [

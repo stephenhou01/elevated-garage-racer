@@ -35,8 +35,10 @@ export function run() {
         v.mode = (v.mode + 1) % 4
         el('btn-cam').dataset.camCount = String(++camCount)
         break
+      case 'KeyF':
       case 'KeyE':
-        g.interact(!!input.has('Space'))
+        g.interact()
+        hud(g)
         break
       case 'KeyM':
         showmap.checked = !showmap.checked
@@ -114,10 +116,13 @@ export function run() {
         g.tick(
           1 / 60,
           input.has('KeyW', 'ArrowUp'),
-          input.has('KeyS', 'ArrowDown'),
+          g.actor.visible
+            ? input.has('Brake', 'KeyS', 'ArrowDown')
+            : input.has('Brake'),
           g.actor.mode === 'DRIVE' ? input.steering : input.turn,
           !!input.has('Space'),
           input.rudder,
+          !!input.has('Reverse', 'KeyS', 'ArrowDown'),
         )
         acc -= 1 / 60
       }
